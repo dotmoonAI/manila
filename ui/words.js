@@ -1,5 +1,6 @@
 // Everything it says, in English and Portuguese.
 const PT = {
+  'New Manilla': 'Manilla nova', 'You have the newest.': 'Você já tem a mais nova.', 'No internet.': 'Sem internet.', 'Bringing {v}.': 'Trazendo a {v}.', 'This is {v}.': 'Esta é a {v}.', 'That arrived broken, so I left it. Try again.': 'Chegou com defeito, então deixei pra lá. Tente de novo.', 'I can’t change my own file here. Move me to another folder.': 'Não consigo trocar meu arquivo aqui. Me mude para outra pasta.',
   'Your stuff': 'Suas coisas', 'Home': 'Início',
   '{n} things, {sort} first.': '{n} coisas, {sort} primeiro.', 'One thing.': 'Uma coisa.', 'Nothing in here yet.': 'Nada aqui ainda.',
   'newest': 'as novas', 'biggest': 'as maiores', 'folders': 'as pastas', 'A to Z': 'de A a Z', '{n} things, {sort}.': '{n} coisas, {sort}.',

@@ -73,7 +73,8 @@ export function dress(folder, from, was, name) {
     const key = e => {
       e.stopPropagation();
       if (e.key === 'Escape') { e.preventDefault(); return leave(false); }
-      if (e.key === 'Enter') { e.preventDefault(); return leave(true); }
+      // What you see is what you get, also when you only went over a color.
+      if (e.key === 'Enter') { e.preventDefault(); if (over) look.color = over.color; return leave(true); }
       if (e.key === 'Backspace') { e.preventDefault(); return type(e.ctrlKey ? '' : [...typed].slice(0, -1).join('')); }
       if (e.key === 'ArrowRight' || e.key === 'ArrowLeft' || e.key === 'Tab') { e.preventDefault(); if (found.length) { pick = (pick + (e.key === 'ArrowLeft' || e.shiftKey ? found.length - 1 : 1)) % found.length; choose(); } return; }
       if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !(e.key === ' ' && !typed)) { e.preventDefault(); type(typed + e.key); }

@@ -1,7 +1,9 @@
 // Uses the real app the way a person would, on real files.
 //   xvfb-run dbus-run-session -- node tests/drive.mjs target/debug/manilla
 import { execFileSync, spawn } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { connect } from 'node:net';
 import { homedir, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -79,7 +81,9 @@ const check = (name, ok, more = '') => { console.log(ok ? '  ok  ' : ' BAD  ', n
 const step = async (name, go) => { try { await go(); check(name, true); } catch (e) { check(name, false, `${e.message} | on the page: ${JSON.stringify(await names().catch(() => 0))?.slice(0, 300)} toast: ${await toast().catch(() => '')}`); await picture('bad-' + name.replace(/\W+/g, '-')).catch(() => {}); await key('Escape'); await wait(200); } };
 const is = (a, b, what = '') => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${what} ${JSON.stringify(a)?.slice(0, 200)} is not ${JSON.stringify(b)?.slice(0, 200)}`); };
 
-const begun = Date.now(), manilla = spawn(app, [], { stdio: 'inherit', env }); let ended = false; manilla.on('exit', () => { ended = true; });
+// Its own copy, because it will put a new version in its place.
+const place = mkdtempSync(join(tmpdir(), 'manilla-app-')), exe = join(place, win ? 'Manilla.exe' : 'Manilla'), UPDATES = 53999; copyFileSync(app, exe); env.MANILLA_UPDATES = `http://127.0.0.1:${UPDATES}`; let expected = false;
+const begun = Date.now(), manilla = spawn(exe, [], { stdio: 'inherit', env }); let ended = false; manilla.on('exit', () => { ended = true; });
 const film = !win && process.env.FILM && spawn('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'x11grab', '-framerate', '30', '-video_size', '1280x800', '-i', process.env.DISPLAY, '-c:v', 'libx264', '-qp', '16', '-preset', 'ultrafast', process.env.FILM], { stdio: ['pipe', 'inherit', 'inherit'] });
 await until('it opens', () => inside('return !!window.app'), 25000); console.log('       open after', Date.now() - begun, 'ms');
 let id; const desk = !win && spawn(process.env.PYTHON || '/usr/bin/python3', ['tests/desk.py', desktop], { env, stdio: 'ignore' });
@@ -134,8 +138,26 @@ await step('an empty one says so', async () => { await enter('Empty'); is((await
 console.log('       memory', memory());
 await step('4,000 things', async () => { const from = Date.now(); await click(await spot('Lots'), { twice: true }); await until('inside', async () => await title() === 'Lots', 8000); const took = Date.now() - from, drawn = await inside(`return document.querySelectorAll('.layer:not(.old) .thing').length`); console.log(`       open after ${took} ms, ${drawn} on the page`); is(await inside(`return app.here.order.slice(0,3).map(o=>o.item.name)`), ['Note 1.txt', 'Note 2.txt', 'Note 3.txt']); if (drawn > 200) throw new Error(drawn + ' on the page'); await calm(); await inside(`document.getElementById('room').scrollTop=1e9`); await until('the last one', () => inside(`return !!app.here.order.at(-1).el`)); await picture('9-lots'); });
 await step('home by the path at the top', async () => { await wait(300); await click(await button('#crumbs', 'Your stuff')); await until('home', async () => await title() === 'Your stuff'); await calm(); await picture('10-home'); });
-await step('nothing crashed', async () => { if (ended) throw new Error('it closed'); console.log('       memory', memory()); });
+// ---- a new version
+const fresh = readFileSync(exe), file = win ? 'Manilla.exe' : 'Manilla';
+let list = {}; const shop = createServer((ask, answer) => {
+  if (ask.url.endsWith('versions.json')) return answer.end(JSON.stringify(list));
+  answer.writeHead(200, { 'content-length': fresh.length }); let sent = 0; const more = () => { if (sent >= fresh.length) return answer.end(); answer.write(fresh.subarray(sent, sent += Math.ceil(fresh.length / 12))); setTimeout(more, 60); }; more();
+}).listen(UPDATES);
+const sell = (version, sha256 = createHash('sha256').update(fresh).digest('hex')) => { list = { [win ? 'windows' : 'linux']: { version, file, sha256 } }; }, logo = () => inside(`const r=document.querySelector('#mark svg').getBoundingClientRect();return[r.x+r.width/2,r.y+r.height/2]`);
+await step('it is the newest, and says so', async () => { sell('0.0.9'); await click(await logo()); await until('it says so', async () => (await toast()).startsWith('You have the newest.')); });
+await step('a broken one is left alone', async () => { sell('9.9.0', '00'); await click(await logo()); await until('it says so', async () => (await toast()).startsWith('That arrived broken'), 12000); is(readFileSync(exe).length, fresh.length, 'the app itself'); is(await inside(`return document.getElementById('mark').textContent`), 'New Manilla', 'the button'); await picture('11-new'); });
+await step('the new one comes out of the old one', async () => {
+  sell('9.9.0'); expected = true; await click(await logo());
+  await wait(2200); await picture('12-falling');
+  await until('the old one closes', () => ended, 15000); page?.close(); page = null;
+  await until('the new one is there', () => inside(`return !!document.querySelector('.big')`), 15000); if (!win) await picture('13-arrives');
+  await until('home', () => inside(`return !document.getElementById('fresh')&&app.here.order.length>3`), 8000); await picture('14-home'); await until('the old file is gone', () => !existsSync(exe.replace(/(\.exe)?$/, '.old')));
+});
+shop.close();
+await step('nothing crashed', async () => { if (ended && !expected) throw new Error('it closed'); console.log('       memory', memory()); });
 
 if (film) { film.stdin.write('q'); await new Promise(r => film.on('exit', r)); }
-desk && desk.kill(); manilla.kill(); page?.close(); rmSync(win ? base : home, { recursive: true, force: true });
+if (expected) { inside(`window.__TAURI__.window.getCurrentWindow().close()`).catch(() => {}); await wait(700); }
+desk && desk.kill(); manilla.kill(); page?.close(); try { rmSync(place, { recursive: true, force: true }); } catch {} rmSync(win ? base : home, { recursive: true, force: true });
 console.log(bad ? `${bad} went wrong` : 'All good'); process.exit(bad ? 1 : 0);

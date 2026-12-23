@@ -6,6 +6,7 @@ import { deep, flood, paint as css, same, stand } from './flood.js';
 import { sheet } from './paper.js';
 import { guess } from './icons.js';
 import { dress } from './look.js';
+import { arrive, mark, swallow } from './mark.js';
 import { count, speak, t } from './words.js';
 
 const { invoke, convertFileSrc } = window.__TAURI__.core, { listen } = window.__TAURI__.event;
@@ -630,7 +631,35 @@ addEventListener('mouseup', e => { if (e.button === 3) up(); });
 addEventListener('resize', () => { if (!here) return; stage?.home(); big(); arrange(); });
 for (const b of document.querySelectorAll('[data-win]')) b.onclick = () => window.__TAURI__.window.getCurrentWindow()[b.dataset.win === 'toggle_maximize' ? 'toggleMaximize' : b.dataset.win]();
 
+// ---- the newest version
+let newest = null, looked = 0;
+const logo = $('mark');
+/** Looks for a newer one, at most once an hour unless you ask. */
+async function seek(asked) {
+  if (!asked && Date.now() - looked < 3600e3) return;
+  looked = Date.now();
+  try { newest = await invoke('newest'); } catch (why) { looked = 0; if (asked) throw why; }
+  if (!!newest === logo.classList.contains('new')) return;
+  logo.classList.toggle('new', !!newest); logo.innerHTML = mark; if (newest) logo.append(t('New Manilla'));
+}
+logo.innerHTML = mark; logo.setAttribute('aria-label', 'Manilla');
+logo.onclick = async () => {
+  if (logo.classList.contains('busy')) return;
+  logo.classList.add('busy');
+  try {
+    await Promise.all([seek(true), pause(500)]);
+    if (!newest) return say(t('You have the newest.'));
+    logo.classList.remove('busy');
+    let hear; const stop = listen('far', ({ payload }) => hear?.(payload));
+    try { await swallow(logo, t('Bringing {v}.', { v: newest }), tell => { hear = tell; return invoke('renew'); }); } finally { (await stop)(); }
+    await invoke('reopen');
+  } catch (why) { say(t(String(why))); } finally { logo.classList.remove('busy'); }
+};
+addEventListener('keydown', e => { if ($('fresh')) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+addEventListener('focus', () => seek());
+
 await document.fonts.load('600 40px Hanken');
 await visit(start.open ?? '', { quiet: true });
-invoke('shown');
+if (start.updated) await arrive(logo, t('This is {v}.', { v: start.version }), () => invoke('shown')); else invoke('shown');
+setTimeout(seek, 3000);
 window.app = { visit, open, yours, make, get here() { return here; } };

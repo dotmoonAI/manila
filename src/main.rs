@@ -3,6 +3,7 @@ mod files;
 mod looks;
 mod os;
 mod thumbs;
+mod update;
 
 use base64::{prelude::BASE64_STANDARD, Engine};
 use files::{words, Done, Item};
@@ -16,7 +17,7 @@ use tauri::{http::Response, AppHandle, Emitter, Manager, State, WebviewUrl, Webv
 
 type Reply<T> = Result<T, String>;
 
-struct App { data: PathBuf, looks: Mutex<Looks>, settings: Mutex<Value>, places: Vec<Place>, watcher: Mutex<Option<notify::RecommendedWatcher>>, asked: AtomicU64, open: Mutex<Option<PathBuf>>, portuguese: bool }
+struct App { data: PathBuf, looks: Mutex<Looks>, settings: Mutex<Value>, places: Vec<Place>, watcher: Mutex<Option<notify::RecommendedWatcher>>, asked: AtomicU64, open: Mutex<Option<PathBuf>>, portuguese: bool, next: Mutex<Option<PathBuf>> }
 
 /// One of the folders everybody has. It can't be renamed or thrown away.
 struct Place { name: String, path: PathBuf, look: Look }
@@ -64,7 +65,7 @@ fn dressed(own: Option<Look>, place: Option<&Place>) -> Option<Look> {
 }
 
 #[tauri::command]
-fn start(state: State<App>) -> Value { json!({ "settings": *state.settings.lock().unwrap(), "portuguese": state.portuguese, "open": state.open.lock().unwrap().take(), "desktop": state.desktop() }) }
+fn start(state: State<App>) -> Value { json!({ "settings": *state.settings.lock().unwrap(), "portuguese": state.portuguese, "open": state.open.lock().unwrap().take(), "desktop": state.desktop(), "version": env!("CARGO_PKG_VERSION"), "updated": update::spot(std::env::args()).is_some() }) }
 
 #[tauri::command]
 fn set(state: State<App>, name: String, value: Value) {
@@ -232,8 +233,41 @@ fn watch(app: AppHandle, state: State<App>, path: PathBuf) {
     });
 }
 
+/// The version that is newer than this one, if there is one.
 #[tauri::command]
-fn shown(app: AppHandle) { if let Some(window) = app.get_webview_window("main") { let _ = window.show(); let _ = window.set_focus(); } }
+async fn newest() -> Reply<Option<String>> { Ok(update::newer().await?.map(|n| n.version)) }
+
+/// Brings the newest version and puts it where this one is. It runs from the next start on.
+#[tauri::command]
+async fn renew(app: AppHandle, state: State<'_, App>) -> Reply<()> {
+    let new = update::newer().await?.ok_or("You have the newest.")?;
+    let file = update::bring(&new, |far| { let _ = app.emit_to("main", "far", far); }).await?;
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    update::swap(&exe, &file)?;
+    // From now on this one goes by another name, so remember the right one.
+    *state.next.lock().unwrap() = Some(exe);
+    Ok(())
+}
+
+/// Makes room for the version that was just put in place. It opens exactly where this one stands.
+#[tauri::command]
+fn reopen(app: AppHandle, state: State<App>) -> Reply<()> {
+    let Some(exe) = state.next.lock().unwrap().clone() else { return Ok(()) };
+    let spot = app.get_webview_window("main").and_then(|w| { let (at, size) = (w.outer_position().ok()?, w.inner_size().ok()?); Some((at.x, at.y, size.width, size.height, w.is_maximized().unwrap_or(false))) }).unwrap_or_default();
+    std::process::Command::new(exe).arg(update::flag(spot)).env("MANILLA_AFTER", std::process::id().to_string()).spawn().map_err(|e| e.to_string())?;
+    app.exit(0);
+    Ok(())
+}
+
+#[tauri::command]
+fn shown(app: AppHandle) {
+    let Some(window) = app.get_webview_window("main") else { return };
+    let _ = window.show(); let _ = window.set_focus();
+    if update::spot(std::env::args()).is_some() { std::thread::spawn(move || { std::thread::sleep(Duration::from_secs(2)); let _ = window.set_background_color(Some(BLACK)); }); }
+}
+const BLACK: tauri::window::Color = tauri::window::Color(0, 0, 0, 255);
+/// The last color of an update, `LAST` in mark.js. The new version starts in it.
+const FRESH: tauri::window::Color = tauri::window::Color(249, 118, 160, 255);
 
 /// A folder somebody asked for by starting the app with it.
 fn wanted(args: impl IntoIterator<Item = String>, from: &Path) -> Option<PathBuf> {
@@ -266,6 +300,7 @@ fn driven(app: AppHandle) {
 }
 
 fn main() {
+    update::clean_up();
     os::prepare();
     let busy = std::sync::Arc::new(tokio::sync::Semaphore::new(std::thread::available_parallelism().map_or(2, |n| (n.get() / 2).clamp(2, 6))));
     tauri::Builder::default()
@@ -290,22 +325,27 @@ fn main() {
                 if let Ok(reply) = reply { answer.respond(reply) }
             });
         })
-        .invoke_handler(tauri::generate_handler![start, set, list, peek, lines, find, open, make, rename, move_to, copy, put_back, trash, restore, hold, held, wear, pull, watch, shown])
+        .invoke_handler(tauri::generate_handler![start, set, list, peek, lines, find, open, make, rename, move_to, copy, put_back, trash, restore, hold, held, wear, pull, watch, shown, newest, renew, reopen])
         .setup(|app| {
             let data = app.path().app_data_dir()?;
             fs::create_dir_all(&data)?;
             let settings = fs::read(data.join("settings.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).filter(Value::is_object).unwrap_or_else(|| json!({}));
             let portuguese = os::portuguese();
             let open = wanted(std::env::args(), &std::env::current_dir().unwrap_or_default());
-            app.manage(App { looks: Mutex::new(Looks::open(data.join("looks.json"))), data, settings: Mutex::new(settings), places: places(portuguese), watcher: Mutex::default(), asked: AtomicU64::new(0), open: Mutex::new(open), portuguese });
+            app.manage(App { looks: Mutex::new(Looks::open(data.join("looks.json"))), data, settings: Mutex::new(settings), places: places(portuguese), watcher: Mutex::default(), asked: AtomicU64::new(0), open: Mutex::new(open), portuguese, next: Mutex::default() });
             let mut args = String::from("--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --disable-background-networking");
             if cfg!(feature = "driven") { args += " --remote-debugging-port=9222 --remote-allow-origins=*" }
             let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                 .title("Manilla").inner_size(1180.0, 760.0).min_inner_size(560.0, 460.0).center().visible(false)
-                .decorations(false).shadow(true).background_color(tauri::window::Color(0, 0, 0, 255))
+                .decorations(false).shadow(true).background_color(if update::spot(std::env::args()).is_some() { FRESH } else { BLACK })
                 .additional_browser_args(&args)
                 .on_navigation(|url| url.host_str() == Some("tauri.localhost") || url.scheme() == "tauri")
                 .build()?;
+            if let Some((x, y, w, h, full)) = update::spot(std::env::args()).filter(|s| s.2 > 200 && s.3 > 200) {
+                let _ = window.set_position(tauri::PhysicalPosition::new(x, y));
+                let _ = window.set_size(tauri::PhysicalSize::new(w, h));
+                if full { let _ = window.maximize(); }
+            }
             os::ready(&window);
             #[cfg(all(feature = "driven", unix))]
             { let handle = app.handle().clone(); std::thread::spawn(move || driven(handle)); }
