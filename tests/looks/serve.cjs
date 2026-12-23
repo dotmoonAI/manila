@@ -1,0 +1,2 @@
+const http=require('http'),fs=require('fs'),path=require('path'),root=require('path').join(__dirname, '../../ui'),types={'.html':'text/html','.js':'text/javascript','.css':'text/css','.woff2':'font/woff2'};
+module.exports=()=>new Promise(r=>{const s=http.createServer((q,a)=>{const f=path.join(root,q.url.split('?')[0].replace(/\/$/,'/index.html'));if(!fs.existsSync(f))return a.writeHead(404).end();a.writeHead(200,{'content-type':types[path.extname(f)]});a.end(fs.readFileSync(f))}).listen(0,()=>r(s))});
