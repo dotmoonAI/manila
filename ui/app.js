@@ -1,6 +1,9 @@
 // The room: a folder's name in very big letters, and what came out of it.
-import { Body, clamp, pause, tween } from './spring.js';
-import { Folder } from './folder.js';
+import { Body, clamp, pause, still, tween } from './spring.js';
+import { Folder, ink, PLAIN } from './folder.js';
+import { drawn } from './drawer.js';
+import { deep, flood, paint as css, same, stand } from './flood.js';
+import { sheet } from './paper.js';
 import { guess } from './icons.js';
 import { dress } from './look.js';
 import { count, speak, t } from './words.js';
@@ -16,14 +19,15 @@ const seen = new Map();
 // ---- one thing in a folder
 const picture = item => { const at = convertFileSrc(item.path, 'thumb'); return at.startsWith('data:') ? at : at + '?' + item.time; };
 const worn = ({ look = {}, name }) => ({ icon: look?.icon ?? guess(name), color: look?.color });
+const inked = color => ink(color ?? PLAIN, true);
 class Thing {
   constructor(item, layer) {
     this.item = item; this.layer = layer; this.slot = { x: 0, y: 0 }; this.gone = false;
-    this.body = new Body({ x: 0, y: 0, s: 1, o: 1, open: 0, pop: 1 }, a => this.draw(a));
+    this.body = new Body({ x: 0, y: 0, s: 1, o: 1, r: 0, q: 0, open: 0, pop: 1 }, a => this.draw(a));
   }
   draw(a) {
     if (!this.el) return;
-    this.el.style.transform = `translate(${a.x}px,${a.y}px) scale(${Math.max(0, a.s)})`;
+    this.el.style.transform = `translate(${a.x}px,${a.y}px) scale(${Math.max(0, a.s)}) rotate(${a.r}deg)`;
     this.el.style.opacity = clamp(a.o);
     // A layer of its own costs memory, so only what moves has one.
     const moves = this.body.stop ? 'transform, opacity' : ''; if (this.moves !== moves) this.el.style.willChange = this.moves = moves;
@@ -42,8 +46,8 @@ class Thing {
       // Pictures inside are printed on the paper that sticks out when it opens.
       if (item.full !== false) invoke('peek', { path: item.path }).then(p => { item.full = p.full; if (this.folder) { this.folder.fill(p.full, p.pictures.map(picture)); this.folder.draw(); } }, () => {});
     } else {
-      const kind = item.name.includes('.') ? item.name.split('.').pop().toLowerCase() : '', sheet = () => { const s = document.createElement('div'); s.className = 'tile sheet' + (kind.length > 4 ? ' long' : ''); s.textContent = kind.length > 9 ? '' : kind; return s; };
-      if (PICTURES.has(kind)) { const img = new Image(); img.className = 'tile'; img.draggable = false; img.decoding = 'async'; img.src = picture(item); img.onerror = () => img.replaceWith(sheet()); art.append(img); } else art.append(sheet());
+      const kind = item.name.includes('.') ? item.name.split('.').pop().toLowerCase() : '', plain = () => sheet(kind, item.size ? () => invoke('lines', { path: item.path }).catch(() => null) : null);
+      if (PICTURES.has(kind)) { const img = new Image(); img.className = 'tile'; img.draggable = false; img.decoding = 'async'; img.src = picture(item); img.onerror = () => img.replaceWith(plain()); art.append(img); } else art.append(plain());
     }
     el.append(art, name);
     el.classList.toggle('on', chosen.has(this)); el.classList.toggle('cut', board.cut && board.paths.includes(item.path));
@@ -51,27 +55,64 @@ class Thing {
     this.draw(this.body.at);
   }
   hide() { this.el?.remove(); this.el = this.folder = null; this.moves = ''; }
+  wear() { this.folder?.wear(worn(this.item)); }
   get art() { return this.el?.querySelector('.art').getBoundingClientRect(); }
+}
+/** One of the big folders in the drawer. */
+class Band extends Thing {
+  band = true;
+  draw(a) { this.parts?.draw(a.y, a.open, this.layer.drop ?? 80, a.q); }
+  show() {
+    if (this.el) return;
+    const { item, layer } = this, i = layer.things.indexOf(this);
+    this.parts = drawn(item.name, .52 + i * .37 % .46, picture);
+    this.el = this.parts.el; this.el.thing = this;
+    this.wear(); this.parts.paper([]);
+    if (item.full !== false) invoke('peek', { path: item.path }).then(p => { item.full = p.full; this.parts?.paper(p.pictures); }, () => {});
+    // They stand in front of each other in their own order.
+    layer.el.insertBefore(this.el, layer.things.slice(i + 1).find(o => o.el)?.el ?? null);
+    this.size(); this.draw(this.body.at);
+  }
+  hide() { this.el?.remove(); this.el = this.parts = null; }
+  wear() { this.parts?.wear(worn(this.item)); }
+  size() { if (this.el) { const { layer } = this; this.el.style.setProperty('--high', layer.tall - 13 + 'px'); this.el.style.setProperty('--drop', (layer.drop ?? 80) + 'px'); this.el.style.setProperty('--long', (query ? layer.tall - 13 : innerHeight) + 'px'); this.el.classList.toggle('loose', !!query); } }
+  /** The icon, as if it were a folder of its own. */
+  get art() { const r = this.parts?.icon.getBoundingClientRect(); return r && { x: r.x, y: r.y, width: r.width, height: r.height }; }
+  /** What you see of its front. */
+  get front() { const r = this.parts.art.getBoundingClientRect(); return { x: 0, y: r.y, width: innerWidth, height: r.height }; }
+}
+let raised = null;
+/** The one under your hand comes out of the drawer, and the others make room. */
+function raise(one, go = { stiff: 240, loose: .6 }) { if (one === raised) return; raised = one; if (here && !here.path) shelve(go); }
+function shelve(go = { stiff: 190, loose: .78 }) {
+  const layer = here, bands = layer.order.filter(one => one.band && !one.gone), n = Math.max(1, bands.length), top = query ? HEAD.top + HEAD.high + 104 : 96;
+  layer.columns = 1; layer.tall = query ? 104 : Math.max(62, (innerHeight - top) / n);
+  const up = raised && bands.includes(raised) && !query, drop = layer.drop = clamp(layer.tall * .95, 70, 120), least = up ? layer.tall - drop / Math.max(2, n - 1) : layer.tall;
+  let y = top;
+  for (const one of bands) { one.slot = { x: 0, y }; y += one === raised && up ? layer.tall + drop : least; one.size(); if (go) one.body.go({ ...one.slot, o: 1, q: one === raised && up ? 0 : (least - layer.tall) / 2, open: one === raised && up ? 1 : 0 }, go); }
+  for (const one of layer.order) if (one.band && one.gone) { one.slot = { x: 0, y: innerHeight + 80 }; one.body.go({ ...one.slot, open: 0 }, { stiff: 210, loose: .95 }); }
+  return !query ? top + n * layer.tall : bands.length ? y : HEAD.top + HEAD.high + 36;
 }
 
 // ---- where everything goes
 const W = () => floor.clientWidth, pad = () => parseFloat(getComputedStyle(says).left);
 const HEAD = { top: 86 };
 function shape(layer) {
-  const root = !layer.path, w = W() - 2 * pad(), least = root ? 214 : 156;
-  layer.columns = Math.max(1, Math.floor((w + 16) / least)); layer.wide = (w + 16) / layer.columns; layer.tall = root ? 238 : 182;
-  layer.first = HEAD.top + HEAD.high + (root ? 104 : 96);
+  const w = W() - 2 * pad();
+  layer.columns = Math.max(1, Math.floor((w + 16) / 156)); layer.wide = (w + 16) / layer.columns; layer.tall = 182;
+  layer.first = HEAD.top + HEAD.high + 96;
 }
 function arrange(layer = here, go = { stiff: 190, loose: .8 }) {
   shape(layer);
-  let n = 0;
+  let n = 0, tall = layer.tall;
+  if (!layer.path) { const end = shelve(go); const deeper = layer.order.some(one => !one.band); if (!deeper) { layer.shown = layer.order.filter(one => !one.gone).length; floor.style.height = (query ? end + 60 : Math.max(innerHeight, end)) + 'px'; return look(); } shape(layer); layer.first = end + 60; }
   for (const one of layer.order) {
-    if (one.gone) continue;
+    if (one.gone || one.band) continue;
     one.slot = { x: pad() + (n % layer.columns) * layer.wide, y: layer.first + Math.floor(n / layer.columns) * layer.tall }; n++;
     if (one.el) one.el.style.width = layer.wide - 16 + 'px';
-    if (go && !one.held) { if (one.el || near(one.slot.y)) { one.body.go({ ...one.slot, s: 1, o: 1 }, go); } else one.body.put({ ...one.slot, s: 1, o: 1 }); }
+    if (go && !one.held) { if (one.el || near(one.slot.y)) { one.body.go({ ...one.slot, s: 1, o: 1, r: 0 }, go); } else one.body.put({ ...one.slot, s: 1, o: 1 }); }
   }
-  layer.shown = n;
+  layer.shown = n + (layer.path ? 0 : layer.order.filter(one => one.band && !one.gone).length);
   floor.style.height = layer.first + Math.ceil(n / layer.columns) * layer.tall + 60 + 'px';
   look();
 }
@@ -117,12 +158,12 @@ function lead(folder, from) {
   return stage;
 }
 const mouth = () => stage && here.path ? { x: stage.at.x + stage.at.size * .5 - 64, y: stage.at.y + stage.at.size * .3 - 50 } : { x: innerWidth / 2 - 64, y: innerHeight * .4 };
-function call(text, asking = false) {
-  if (title.dataset.text === text && !asking) return;
+function call(text, asking = false, flies = false) {
+  if (title.dataset.text === text && !asking) return big();
   title.dataset.text = text;
   const span = document.createElement('span'); span.textContent = text; if (asking) span.className = 'q';
   title.replaceChildren(span);
-  if (!asking) tween(560, k => { title.style.opacity = k; title.style.filter = k > .98 ? '' : `blur(${(1 - k) * 18}px)`; });
+  if (flies) { title.style.opacity = 1; title.style.filter = ''; } else if (!asking) tween(560, k => { title.style.opacity = k; title.style.filter = k > .98 ? '' : `blur(${(1 - k) * 18}px)`; });
   big();
 }
 function sentence() {
@@ -136,72 +177,110 @@ function sentence() {
   says.replaceChildren(...parts);
 }
 function trail() {
-  crumbs.replaceChildren(...here.parts.map(part => { const b = document.createElement('button'); b.textContent = part.path ? part.name : t('Your stuff'); b.path = part.path; b.tabIndex = -1; b.onclick = () => visit(part.path); return b; }));
+  document.body.classList.toggle('home', !here.path); crumbs.replaceChildren(...here.parts.map(part => { const b = document.createElement('button'); b.textContent = part.path ? part.name : t('Your stuff'); b.path = part.path; b.tabIndex = -1; b.onclick = () => visit(part.path); return b; }));
 }
 
 // ---- going in and out
 const fresh = data => {
   const layer = { ...data, el: document.createElement('div') };
-  layer.el.className = 'layer' + (data.path ? '' : ' big-things');
-  layer.things = data.items.map(item => new Thing(item, layer));
+  layer.el.className = 'layer';
+  layer.tone = deep(data.look?.color ?? data.parts.findLast(part => part.color)?.color);
+  layer.things = data.items.map(item => data.path ? new Thing(item, layer) : new Band(item, layer));
   layer.order = layer.things;
   return layer;
 };
+const ground = color => document.documentElement.style.setProperty('--ground', css(color)), words = color => stand(document.documentElement, color, '--head');
+let arrived = 0;
 async function visit(path, { from = null, quiet = false } = {}) {
   if (busy) return;
   busy = true;
   let data;
   try { data = await invoke('list', { path }); } catch (why) { busy = false; if (from) shake(from); return void say(t(why)); }
   if (here) seen.set(here.path, room.scrollTop);
-  const old = here, was = stage, scrolled = room.scrollTop, out = old && old.path !== path && old.path.startsWith(path) ? old.parts[old.parts.findIndex(p => p.path === path) + 1]?.path : null;
-  const door = from?.art, mouthWas = old && mouth();
-  close(); clear(); query = '';
+  const old = here, was = stage, scrolled = room.scrollTop, out = old && old.path !== path && old.path.startsWith(path) ? old.parts[old.parts.findIndex(p => p.path === path) + 1]?.path : null, inn = out != null;
+  const door = from?.art, wide = from?.band && from.front, spoken = from?.band && from.parts.text.getBoundingClientRect(), mouthWas = old && mouth(), leaving = title.getBoundingClientRect(), called = title.textContent;
+  close(); clear(); query = ''; document.body.classList.remove('asks'); raised = null; arrived = performance.now();
   here = fresh(data);
   here.order = sorted(here.things);
   floor.append(here.el);
   // The old room stays where it is on the screen while the new one starts at its own height.
-  const down = out != null ? seen.get(path) ?? 0 : 0;
+  const down = inn ? seen.get(path) ?? 0 : 0;
   if (old) { old.el.classList.add('old'); old.el.style.transform = `translateY(${down - scrolled}px)`; }
   stage = null;
   let lifted = null;
-  if (from) { lifted = from.folder; const spare = new Folder(worn(from.item), {}); from.folder = null; from.el.querySelector('.art').replaceChildren(); void spare; }
-  call(path ? data.name : t('Your stuff'));
+  if (from && !from.band) { lifted = from.folder; from.folder = null; from.el.querySelector('.art').replaceChildren(); }
+  call(path ? data.name : t('Your stuff'), false, !!spoken);
   if (path) lead(lifted ?? new Folder(worn(data)), door);
   arrange(here, null);
   room.scrollTop = down;
   trail(); sentence();
   tween(500, k => { says.style.opacity = k; }, { wait: 120 });
-  const inn = out != null, lands = inn ? here.things.find(one => one.item.path === out) : null, center = inn ? lands?.slot ?? { x: innerWidth / 2, y: down + 300 } : mouth();
+  const lands = inn ? here.things.find(one => one.item.path === out) : null, center = inn ? lands?.slot ?? { x: innerWidth / 2, y: down + 300 } : mouth();
+  if (lands?.band) lands.show();
+
+  // The color of the room comes out of the folder you open, and goes back into the one you leave.
+  const change = old && !same(old.tone, here.tone), swell = from && change, own = c => c ?? PLAIN;
+  if (swell) flood(floor, down, { from: wide || door, wide: !!wide, small: own(worn(from.item).color), big: here.tone }).then(el => { ground(here.tone); el.remove(); });
+  else if (lands && change) {
+    const at = lands.band ? { x: 0, y: lands.slot.y - down + 13, width: innerWidth, height: here.tall - 13 } : { x: lands.slot.x, y: lands.slot.y - down, width: 128, height: 118 };
+    flood(floor, down, { from: at, wide: !!lands.band, small: own(worn(lands.item).color), big: old.tone, out: true, ms: 560 }).then(el => el.remove());
+    ground(here.tone);
+  } else { document.documentElement.classList.toggle('fade', !!old); ground(here.tone); }
+  words(here.tone);
+  if (old) { old.el.style.zIndex = lands && change ? 3 : ''; here.el.style.zIndex = swell ? 3 : ''; }
+
   let n = 0;
   for (const one of here.order) {
-    if (!near(one.slot.y, 100)) { one.body.put({ ...one.slot, s: 1, o: 1 }); continue; }
-    if (quiet) { one.body.put({ ...one.slot, s: .8, o: 0 }); one.body.go({ s: 1, o: 1 }, { wait: 60 + n++ * 22, stiff: 260, loose: .62 }); }
-    else if (inn) { const dx = one.slot.x - center.x, dy = one.slot.y - center.y, far = Math.hypot(dx, dy) || 1; one.body.put({ x: one.slot.x + dx / far * 150, y: one.slot.y + dy / far * 150, s: 1.08, o: one === lands ? 0 : 0 }); one.body.go({ ...one.slot, s: 1, o: 1 }, { wait: 40 + far * .08, stiff: 170, loose: .82 }); }
-    else { one.body.put({ ...center, s: .16, o: 0 }); one.body.go({ ...one.slot, s: 1, o: 1 }, { wait: 130 + n++ * 17, stiff: 150, loose: .72 }); }
+    if (one.band) {
+      // From wherever they went, back into the drawer.
+      const low = !lands || one.slot.y > lands.slot.y;
+      one.body.put(one === lands ? { ...one.slot, open: 0 } : { ...one.slot, y: low ? innerHeight + 60 + n * 30 : -innerHeight * .3 - 200, open: 0 });
+      if (one !== lands) one.body.go(one.slot, quiet ? { wait: 40 + n * 46, stiff: 120, loose: .7 } : { wait: 90, stiff: 170, loose: .8 }); n++;
+    }
+    else if (!near(one.slot.y, 100)) one.body.put({ ...one.slot, s: 1, o: 1 });
+    else if (quiet) { one.body.put({ ...one.slot, s: .8, o: 0 }); one.body.go({ s: 1, o: 1 }, { wait: 60 + n++ * 22, stiff: 260, loose: .62 }); }
+    else if (inn) { const dx = one.slot.x - center.x, dy = one.slot.y - center.y, far = Math.hypot(dx, dy) || 1; one.body.put({ x: one.slot.x + dx / far * 150, y: one.slot.y + dy / far * 150, s: 1.08, o: 0 }); one.body.go({ ...one.slot, s: 1, o: 1 }, { wait: 40 + far * .08, stiff: 170, loose: .82 }); }
+    else { one.body.put({ ...center, s: .16, o: 0, r: Math.random() * 50 - 25 }); one.body.go({ ...one.slot, s: 1, o: 1, r: 0 }, { wait: (swell ? 240 : 130) + n++ * 17, stiff: 150, loose: .72 }); }
   }
   look();
+  if (spoken) speakFrom(spoken, worn(from.item).color);
+  if (lands?.band) goHome(lands, leaving, called);
   if (old) {
     const spot = from?.slot;
     for (const one of old.order) {
       if (!one.el) continue;
-      if (from) { const dx = one.slot.x - spot.x, dy = one.slot.y - spot.y, far = Math.hypot(dx, dy) || 1; one.body.go(one === from ? { o: 0 } : { x: one.slot.x + dx / far * 170, y: one.slot.y + dy / far * 170, o: 0, s: 1.05 }, { stiff: 150, loose: .95 }); }
-      else if (inn && mouthWas) one.body.go({ x: mouthWas.x, y: mouthWas.y + scrolled * 0, s: .1, o: 0 }, { wait: Math.random() * 60, stiff: 200, loose: .95 });
+      if (one.band) { if (one === from) one.body.go({ open: 1 }, { stiff: 260, loose: .8 }); else one.body.go({ y: one.slot.y < (spot?.y ?? 0) ? one.slot.y - innerHeight * .8 : one.slot.y + innerHeight }, { stiff: 120, loose: .95 }); }
+      else if (from) { const dx = one.slot.x - spot.x, dy = one.slot.y - spot.y, far = Math.hypot(dx, dy) || 1; one.body.go(one === from ? { o: 0 } : { x: one.slot.x + dx / far * 260, y: one.slot.y + dy / far * 260, o: 0, s: 1.05, r: dx / far * 24 }, { stiff: 150, loose: .95 }); }
+      else if (inn && mouthWas) one.body.go({ x: mouthWas.x, y: mouthWas.y, s: .1, o: 0, r: Math.random() * 60 - 30 }, { wait: Math.random() * 60, stiff: 200, loose: .95 });
       else one.body.go({ o: 0, s: .9 }, { stiff: 220, loose: 1 });
     }
     if (was) {
+      was.folder.el.onclick = was.folder.el.onpointerenter = was.folder.el.onpointerleave = null;
       if (lands) {
         // The folder you leave flies back to its own place, and closes.
-        lands.show(); const art = lands.el.querySelector('.art'); art.style.visibility = 'hidden';
-        const w = here.path ? 128 : 184;
-        was.folder.el.onclick = was.folder.el.onpointerenter = was.folder.el.onpointerleave = null;
-        was.body.put({ y: was.body.at.y + down - scrolled });
-        was.body.go({ x: lands.slot.x, y: lands.slot.y, s: w / 128, open: 0 }, { stiff: 170, loose: .74, then: () => { art.style.visibility = ''; was.folder.el.remove(); } });
+        lands.show(); was.body.put({ y: was.body.at.y + down - scrolled });
+        if (lands.band) { const r = lands.parts.icon.getBoundingClientRect(); lands.parts.icon.style.opacity = 0; was.body.go({ x: r.x, y: lands.slot.y + 13 + (here.tall - 13 - r.height) / 2, s: r.width / 128, open: 0 }, { stiff: 170, loose: .82, then: () => { if (lands.parts) lands.parts.icon.style.opacity = ''; was.folder.el.remove(); } }); }
+        else { const art = lands.el.querySelector('.art'); art.style.visibility = 'hidden'; was.body.go({ x: lands.slot.x, y: lands.slot.y, s: 1, open: 0 }, { stiff: 170, loose: .74, then: () => { art.style.visibility = ''; was.folder.el.remove(); } }); }
       } else was.body.go({ o: 0, y: was.body.at.y - 30 }, { stiff: 260, loose: 1, then: () => was.folder.el.remove() });
     }
     setTimeout(() => { for (const one of old.order) one.body.end(); old.el.remove(); }, 750);
   }
   invoke('watch', { path }).catch(() => {});
   setTimeout(() => { busy = false; }, 180);
+}
+const glide = { duration: 640, easing: 'cubic-bezier(.3,1.02,.3,1)', fill: 'backwards' };
+/** The name on the drawer becomes the name of the room. It is the same word, so it just goes there. */
+function speakFrom(r, color) {
+  if (still.matches) return;
+  const to = title.getBoundingClientRect(), k = r.height / to.height, end = title.style.transform || 'none';
+  title.animate([{ transform: `translate(${r.x - to.x}px,${r.y + r.height / 2 - to.y - to.height / 2}px) scale(${k})`, color: inked(color) }, { color: 'var(--fg)', offset: .45 }, { transform: end, color: 'var(--fg)' }], glide);
+}
+/** And back. */
+function goHome(band, from, text) {
+  if (still.matches) return;
+  const { text: name } = band.parts, to = name.getBoundingClientRect(), ghost = document.createElement('div');
+  ghost.className = 'ghost'; ghost.textContent = text; ghost.style.cssText = `left:${to.x}px;top:${to.y}px;font-size:${getComputedStyle(name).fontSize}`; name.style.opacity = 0; document.body.append(ghost);
+  ghost.animate([{ transform: `translate(${from.x - to.x}px,${from.y + from.height / 2 - to.y - to.height / 2}px) scale(${from.height / to.height})`, color: getComputedStyle(title).color }, { transform: 'none', color: inked(worn(band.item).color) }], glide).finished.finally(() => { name.style.opacity = ''; ghost.remove(); });
 }
 const up = () => { const parent = here.parts.at(-2); if (parent) visit(parent.path); };
 /** Something changed in this folder. What is still there stays exactly where it is. */
@@ -215,8 +294,8 @@ async function refresh() {
   layer.things = data.items.map(item => {
     const one = old.get(item.path);
     old.delete(item.path);
-    if (!one) { const made = new Thing(item, layer); made.isNew = true; return made; }
-    const changed = one.item.time !== item.time && !item.dir; one.item = item; if (changed) one.hide(); else one.folder?.wear(worn(item));
+    if (!one) { const made = layer.path ? new Thing(item, layer) : new Band(item, layer); made.isNew = true; return made; }
+    const changed = one.item.time !== item.time && !item.dir; one.item = item; if (changed) one.hide(); else one.wear();
     return one;
   });
   for (const one of old.values()) { chosen.delete(one); if (one.el) { one.body.go({ s: .3, o: 0 }, { stiff: 260, loose: 1, then: () => one.hide() }); } }
@@ -230,9 +309,7 @@ listen('go', ({ payload }) => visit(payload));
 
 async function open(one) {
   if (one.item.dir) {
-    if (one.item.path === '') return;
-    one.body.go({ open: 1 }, { stiff: 300, loose: .6 });
-    await pause(90);
+    if (!one.band) { one.body.go({ open: 1 }, { stiff: 300, loose: .6 }); await pause(90); }
     return visit(one.item.path, { from: one });
   }
   one.body.v.s = 2.4; one.body.go({ s: 1 }, { stiff: 320, loose: .4 });
@@ -244,6 +321,7 @@ const shake = one => { one.body.v.x = 700; one.body.go({ x: one.slot.x, open: 0 
 let asked = 0, looking = false;
 async function search() {
   const words = plain(query).split(' ').filter(Boolean), fits = one => { const name = plain(one.item.name); return words.every(w => name.includes(w)); }, my = ++asked, layer = here;
+  document.body.classList.toggle('asks', !!query); raised = null;
   call(query || (layer.path ? layer.name : t('Your stuff')), !!query);
   title.style.opacity = 1; title.style.filter = ''; looking = !!query;
   if (query && room.scrollTop) room.scrollTop = 0;
@@ -269,7 +347,7 @@ const plain = text => text.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '')
 function clear() { for (const one of chosen) one.el?.classList.remove('on'); chosen.clear(); }
 function choose(one, on = true) { if (on) chosen.add(one); else chosen.delete(one); one.el?.classList.toggle('on', on); }
 const visible = () => here.order.filter(one => !one.gone);
-function only(one) { clear(); if (one) { choose(one); anchor = one; const y = one.slot.y; if (y < room.scrollTop + 80) room.scrollTo({ top: y - 90, behavior: 'smooth' }); else if (y + here.tall > room.scrollTop + innerHeight) room.scrollTo({ top: y + here.tall - innerHeight + 20, behavior: 'smooth' }); } }
+function only(one) { clear(); if (one?.band) { choose(one); anchor = one; return raise(one); } if (one) { choose(one); anchor = one; const y = one.slot.y; if (y < room.scrollTop + 80) room.scrollTo({ top: y - 90, behavior: 'smooth' }); else if (y + here.tall > room.scrollTop + innerHeight) room.scrollTo({ top: y + here.tall - innerHeight + 20, behavior: 'smooth' }); } }
 
 let press = null;
 const lasso = $('lasso');
@@ -277,6 +355,7 @@ floor.addEventListener('pointerdown', e => {
   if (e.button || e.target.isContentEditable || e.target.closest('button, #hero')) return;
   close(); room.focus({ preventScroll: true });
   const one = e.target.closest('.art *, .name') && e.target.closest('.thing')?.thing, more = e.ctrlKey || e.metaKey;
+  if (one?.band) return;
   press = { one, x: e.clientX, y: e.clientY, top: room.scrollTop, more, was: new Set(chosen), id: e.pointerId };
   if (one) {
     if (e.shiftKey && anchor) { const all = visible(), [a, b] = [all.indexOf(anchor), all.indexOf(one)].sort((x, y) => x - y); clear(); all.slice(a, b + 1).forEach(o => choose(o)); }
@@ -303,12 +382,16 @@ addEventListener('pointerup', e => {
   if (was.moving && was.held) return drop(e, was);
   if (was.one && !was.moving && !was.more && !e.shiftKey && chosen.size > 1) only(was.one);
 });
-floor.addEventListener('dblclick', e => { const one = e.target.closest('.thing')?.thing; if (one && !e.target.isContentEditable) open(one); });
+floor.addEventListener('dblclick', e => { const one = e.target.closest('.thing')?.thing; if (one && !one.band && !e.target.isContentEditable && performance.now() - arrived > 450) open(one); });
+floor.addEventListener('click', e => { const one = e.target.closest('.band')?.thing; if (one && one.layer === here) open(one); });
+document.documentElement.addEventListener('pointerleave', () => raise(null));
 
 // A folder lifts its front a little when you are over it.
 let above = null;
 function hover(e) {
-  const one = e.target.closest?.('.art')?.parentNode.thing ?? null;
+  const band = e.target.closest?.('.band')?.thing ?? null;
+  if (!here.path && e.target.closest?.('#room')) raise(band);
+  const one = band ? null : e.target.closest?.('.art')?.parentNode.thing ?? null;
   if (one === above) return;
   if (above?.folder) above.body.go({ open: 0 }, { stiff: 260, loose: .6 });
   above = one;
@@ -316,10 +399,13 @@ function hover(e) {
 }
 
 // ---- carrying things into a folder
-function pick() { if (press.one.folder) press.icon = paint(worn(press.one.item), 112); press.held = visible().filter(one => chosen.has(one)); for (const one of press.held) { one.held = true; one.show(); one.el.classList.add('held'); } }
+let swing = 0;
+function pick() { swing = 0; if (press.one.folder) press.icon = paint(worn(press.one.item), 112); press.held = visible().filter(one => chosen.has(one)); for (const one of press.held) { one.held = true; one.show(); one.el.classList.add('held'); } }
 function carry(e) {
   if (e.clientX < 0 || e.clientY < 0 || e.clientX >= innerWidth || e.clientY >= innerHeight) return away();
-  press.held.forEach((one, i) => { const n = Math.min(i, 5); one.body.go({ x: e.clientX - 64 + n * 7, y: e.clientY + room.scrollTop - 74 - n * 6, s: .62, o: i > 5 ? 0 : 1 }, { stiff: 520 - n * 60, loose: .78 }); });
+  press.held.forEach((one, i) => { const n = Math.min(i, 5); one.body.go({ x: e.clientX - 64 + n * 7, y: e.clientY + room.scrollTop - 74 - n * 6, s: .72, o: i > 5 ? 0 : 1, r: swing + n * 3 }, { stiff: 520 - n * 60, loose: .62 }); });
+  // It hangs from your hand, so it swings when you go fast and comes to rest when you stop.
+  swing = clamp(swing * .7 + e.movementX * .9, -24, 24); clearTimeout(press.rest); const mine = press; press.rest = setTimeout(() => { swing = 0; if (press === mine) mine.held.forEach((one, i) => one.body.go({ r: Math.min(i, 5) * 3 }, { stiff: 210, loose: .2 })); }, 70);
   const under = document.elementsFromPoint(e.clientX, e.clientY), one = under.map(el => el.closest?.('.thing')?.thing).find(o => o?.item.dir && !o.held) ?? null, crumb = under.find(el => el.path != null && el.closest('#crumbs')) ?? null;
   if (press.into !== one) { if (press.into) press.into.body.go({ open: 0, s: 1 }, { stiff: 300, loose: .5 }); press.into = one; one?.body.go({ open: 1.05, s: 1.1 }, { stiff: 340, loose: .42 }); }
   if (press.crumb !== crumb) { press.crumb?.classList.remove('over'); press.crumb = crumb; crumb?.classList.add('over'); }
@@ -338,12 +424,12 @@ async function away() {
     if (pairs.length) { told('It’s on your desktop.', () => invoke('put_back', { pairs })); await settle(known, pairs); }
   } catch (why) { say(t(why)); }
   out = null;
-  for (const one of held) { one.el?.classList.remove('held'); one.body.go({ ...one.slot, s: 1, o: 1 }, { stiff: 200, loose: .7 }); }
+  for (const one of held) { one.el?.classList.remove('held'); one.body.go({ ...one.slot, s: 1, o: 1, r: 0 }, { stiff: 200, loose: .7 }); }
   refresh();
 }
 const beneath = ({ x, y }) => document.elementsFromPoint(x / devicePixelRatio, y / devicePixelRatio).map(el => el.closest?.('.thing')?.thing).find(o => o?.item.dir && !out?.held.includes(o)) ?? null;
 let mouthful = null;
-const over = one => { if (one === mouthful) return; mouthful?.body.go({ open: 0, s: 1 }, { stiff: 300, loose: .5 }); mouthful = one; one?.body.go({ open: 1.05, s: 1.1 }, { stiff: 340, loose: .42 }); };
+const over = one => { if (one?.band || !one && !here.path) return void raise(mouthful = one); if (one === mouthful) return; mouthful?.body.go({ open: 0, s: 1 }, { stiff: 300, loose: .5 }); mouthful = one; one?.body.go({ open: 1.05, s: 1.1 }, { stiff: 340, loose: .42 }); };
 listen('tauri://drag-over', ({ payload }) => over(beneath(payload.position)));
 listen('tauri://drag-leave', () => over(null));
 // Things from other programs, or your own that came back.
@@ -365,7 +451,7 @@ async function bring(how, paths, to, text = how === 'copy' ? 'Copied.' : 'Moved.
 async function drop(e, { held, into, crumb }) {
   crumb?.classList.remove('over');
   for (const one of held) one.held = false;
-  const back = () => { for (const one of held) { one.el?.classList.remove('held'); one.body.go({ ...one.slot, s: 1, o: 1 }, { stiff: 200, loose: .7 }); } };
+  const back = () => { for (const one of held) { one.el?.classList.remove('held'); one.body.go({ ...one.slot, s: 1, o: 1, r: 0 }, { stiff: 200, loose: .7 }); } };
   const to = into?.item.path ?? crumb?.path;
   if (!to || to === here.path) return back();
   const paths = held.map(one => one.item.path), copying = e.ctrlKey;
@@ -384,11 +470,12 @@ async function drop(e, { held, into, crumb }) {
 
 // ---- making it yours
 async function yours(one) {
-  if (!$('look').hidden || !one.item.dir || !one.folder) return;
-  const { folder, item } = one, from = one.art, art = one.el.querySelector('.art'), was = { icon: worn(item).icon, color: worn(item).color };
+  if (!$('look').hidden || !one.item.dir || !one.folder && !one.band) return;
+  const { item } = one, folder = one.folder ?? new Folder(worn(item)), from = one.art, art = one.band ? one.parts.icon : one.el.querySelector('.art'), was = { icon: worn(item).icon, color: worn(item).color };
   art.style.visibility = 'hidden'; clear();
   const { look: chosenLook, land } = await dress(folder, from, was, item.name);
   if (chosenLook) keep(item, chosenLook);
+  if (one.band) { one.wear(); raise(null); await land(one.art ?? from); art.style.visibility = ''; return; }
   await land(one.art ?? from);
   art.append(folder.el); art.style.visibility = ''; folder.draw(0, 1);
   one.body.at.open = 0; one.body.v.s = -2; one.body.go({ s: 1, open: 0 }, { stiff: 380, loose: .4 });
@@ -401,6 +488,7 @@ async function dressHero() {
   const { look: chosenLook, land } = await dress(folder, from, was, here.name);
   if (chosenLook) keep(here, chosenLook);
   const { at } = mine;
+  here.tone = deep(folder.look.color ?? here.parts.slice(0, -1).findLast(part => part.color)?.color); document.documentElement.classList.add('fade'); ground(here.tone); words(here.tone);
   await land({ x: at.x, y: at.y - room.scrollTop, width: at.size, height: at.size * 118 / 128, open: .42 });
   hero.append(folder.el); folder.el.style.cssText = 'width:128px;height:118px;transform-origin:0 0';
   body.put({ x: at.x, y: at.y, s: at.size / 128, o: 1, open: .42, pop: 1 });
@@ -470,14 +558,14 @@ async function paste() {
 async function toDesktop() {
   const all = picked();
   all.forEach((one, i) => one.body.go({ y: one.slot.y - 70, s: .5, o: 0 }, { wait: Math.min(i, 10) * 25, stiff: 200, loose: .9 }));
-  const back = () => all.forEach(one => one.body.go({ ...one.slot, s: 1, o: 1 }));
+  const back = () => all.forEach(one => one.body.go({ ...one.slot, s: 1, o: 1, r: 0 }));
   try { const [done] = await Promise.all([bring('move_to', all.map(one => one.item.path), start.desktop, 'It’s on your desktop.'), pause(260)]); if (done.trouble) back(); refresh(); } catch (why) { back(); say(t(why)); }
 }
 async function bin() {
   const all = picked(), paths = all.map(one => one.item.path);
   if (!paths.length || !here.path) return;
-  all.forEach((one, i) => one.body.go({ y: one.slot.y + 260, s: .4, o: 0 }, { wait: Math.min(i, 10) * 25, stiff: 120, loose: 1 }));
-  try { await invoke('trash', { paths }); told('Thrown away.', () => invoke('restore', { paths })); await pause(260); refresh(); } catch (why) { all.forEach(one => one.body.go({ ...one.slot, s: 1, o: 1 })); say(t(why)); }
+  all.forEach((one, i) => one.body.go({ y: one.slot.y + 260, s: .4, o: 0, r: i % 2 ? 70 : -70 }, { wait: Math.min(i, 10) * 25, stiff: 120, loose: 1 }));
+  try { await invoke('trash', { paths }); told('Thrown away.', () => invoke('restore', { paths })); await pause(260); refresh(); } catch (why) { all.forEach(one => one.body.go({ ...one.slot, s: 1, o: 1, r: 0 })); say(t(why)); }
 }
 let undo = null, quiet;
 const say = (text, stays) => { toast.textContent = text; toast.classList.add('on'); clearTimeout(quiet); if (!stays) quiet = setTimeout(() => toast.classList.remove('on'), 3600); };

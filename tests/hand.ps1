@@ -18,7 +18,7 @@ public static class Hand {
 [void][Hand]::SetProcessDPIAware()
 switch ($do) {
     # Only the desktop and this window, at the left.
-    'alone' { (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep -m 700; $w = (Get-Process -Id $a).MainWindowHandle; [void][Hand]::ShowWindow($w, 9); [void][Hand]::MoveWindow($w, 0, 0, 620, 600, $true); [void][Hand]::SetForegroundWindow($w); Start-Sleep -m 500 }
+    'alone' { $w = (Get-Process -Id $a).MainWindowHandle; (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep -m 700; [void][Hand]::ShowWindow($w, 9); [void][Hand]::MoveWindow($w, 0, 0, 620, 600, $true); [void][Hand]::SetForegroundWindow($w); Start-Sleep -m 500; "$w on $([Hand]::GetSystemMetrics(0)) by $([Hand]::GetSystemMetrics(1))" }
     'drag' {
         [void][Hand]::SetCursorPos($a, $b); Start-Sleep -m 120; [Hand]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -m 120
         for ($i = 1; $i -le 40; $i++) { $x = [int]$a + ([int]$c - [int]$a) * $i / 40; $y = [int]$b + ([int]$d - [int]$b) * $i / 40; [void][Hand]::SetCursorPos($x, $y); [Hand]::mouse_event(1, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -m 25 }

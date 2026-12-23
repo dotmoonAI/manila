@@ -11,7 +11,7 @@ export const PLAIN = [.93, 0, 0];
 const css = ([l, c, h]) => `oklch(${l.toFixed(3)} ${c.toFixed(3)} ${h})`;
 export const front = c => css(c), back = ([l, c, h]) => css([l * .8, c * .92, h]);
 /** The icon is pressed into the front: the same color, only deeper. On dark folders it is lighter. */
-export const ink = ([l, c, h]) => css(l > .5 ? [l * .5, Math.min(.12, c * .75), h] : [l + .36, c * .8, h]);
+export const ink = ([l, c, h], strong) => css(l > .5 ? [l * (strong ? .36 : .5), Math.min(.12, c * .75), h] : [l + .36, c * .8, h]);
 
 const f = n => n.toFixed(2);
 /** The front, from closed (0) to wide open (1). Its top comes towards you, so it gets wider and lower. */

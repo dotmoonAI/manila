@@ -74,6 +74,16 @@ pub fn peek(path: &Path) -> io::Result<(bool, Vec<Item>)> {
     Ok((full, shows))
 }
 
+/// How a text begins. Nothing when it isn't text after all.
+pub fn lines(path: &Path) -> Option<String> {
+    use io::Read;
+    let mut bytes = vec![];
+    fs::File::open(path).ok()?.take(1200).read_to_end(&mut bytes).ok()?;
+    let text = match std::str::from_utf8(&bytes) { Ok(t) => t, Err(e) if e.error_len().is_none() => std::str::from_utf8(&bytes[..e.valid_up_to()]).ok()?, Err(_) => return None };
+    let text: String = text.trim_start_matches('\u{feff}').lines().map(str::trim_end).filter(|l| !l.is_empty()).take(22).map(|l| l.chars().take(60).collect::<String>() + "\n").collect();
+    (!text.is_empty() && !text.contains('\0')).then_some(text)
+}
+
 /// Without accents and capitals, the way people type when they look for something.
 pub fn fold(text: &str) -> String {
     text.chars().flat_map(char::to_lowercase).filter(|c| !('\u{300}'..='\u{36f}').contains(c)).map(|c| match c {
@@ -295,6 +305,15 @@ mod tests {
         let names = |t: &str| find(d, t, || false).into_iter().map(|i| (i.name, i.place)).collect::<Vec<_>>();
         assert_eq!(names("FERIAS"), [("ferias.md".into(), None), ("Férias de Verão.txt".into(), Some("Viagens".into()))]);
         assert_eq!(names("verao ferias").len(), 1); assert!(names("nope").is_empty()); assert!(find(d, "z", || true).is_empty());
+    }
+    #[test]
+    fn reads_how_a_file_begins() {
+        let folder = tempfile::tempdir().unwrap();
+        let file = |name: &str, bytes: &[u8]| { let path = folder.path().join(name); fs::write(&path, bytes).unwrap(); lines(&path) };
+        assert_eq!(file("a.txt", "One\n\n  Dois é\n".as_bytes()).as_deref(), Some("One\n  Dois é\n"));
+        assert!(file("b.txt", b"").is_none() && file("c.txt", &[0, 159, 146, 150]).is_none());
+        assert!(file("long.txt", "é".repeat(5000).as_bytes()).unwrap().chars().count() <= 60);
+        assert!(lines(&folder.path().join("nowhere")).is_none());
     }
     #[test]
     fn peeks() {

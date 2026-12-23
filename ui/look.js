@@ -2,6 +2,7 @@
 import { Body, clamp, each, tween } from './spring.js';
 import { HUES, color, front } from './folder.js';
 import { find, inside } from './icons.js';
+import { deep, stand } from './flood.js';
 import { t } from './words.js';
 
 const room = document.getElementById('look'), word = document.getElementById('word'), row = document.getElementById('icons'), wave = document.getElementById('wave');
@@ -24,7 +25,8 @@ export function dress(folder, from, was, name) {
     body.go({ ...middle, s: 1, open: 0 }, { stiff: 190, loose: .66 });
     tween(420, k => { room.style.setProperty('--on', k); });
 
-    const wear = (now, kick) => { folder.wear(now); if (kick) { body.v.pop = 0; body.at.pop = .2; body.go({ pop: 1 }, { stiff: 420, loose: .42 }); } };
+    // The whole room takes the color that is under your hand.
+    const wear = (now, kick) => { folder.wear(now); stand(room, deep(now.color), '--room'); if (kick) { body.v.pop = 0; body.at.pop = .2; body.go({ pop: 1 }, { stiff: 420, loose: .42 }); } };
     const show = () => {
       word.textContent = typed; word.dataset.ghost = typed ? '' : t('Type what it’s for.');
       row.replaceChildren(...found.map((icon, i) => { const b = document.createElement('button'); b.tabIndex = -1; b.innerHTML = `<svg viewBox="0 0 256 256">${inside(icon)}</svg>`; b.classList.toggle('on', i === pick); b.onclick = () => { pick = i; choose(); }; b.style.animationDelay = i * 22 + 'ms'; return b; }));
@@ -35,7 +37,7 @@ export function dress(folder, from, was, name) {
       typed = text.slice(0, 24); found = find(typed); pick = found.length ? 0 : -1; show();
       if (!typed) { look.icon = was.icon; wear(look, true); } else choose();
     };
-    show();
+    wear(look); show();
 
     // The bars rise under your hand like a wave. The one you are over is what the folder wears.
     const stop = each((ms, step) => {

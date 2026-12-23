@@ -44,7 +44,7 @@ fn places(portuguese: bool) -> Vec<Place> {
 #[derive(Serialize)]
 struct Thing { #[serde(flatten)] item: Item, #[serde(skip_serializing_if = "Option::is_none")] look: Option<Look>, #[serde(skip_serializing_if = "std::ops::Not::not")] fixed: bool }
 #[derive(Serialize)]
-struct Part { name: String, path: PathBuf }
+struct Part { name: String, path: PathBuf, #[serde(skip_serializing_if = "Option::is_none")] color: Option<[f64; 3]> }
 #[derive(Serialize)]
 struct Room { path: PathBuf, name: String, look: Option<Look>, parts: Vec<Part>, items: Vec<Thing> }
 
@@ -75,7 +75,7 @@ fn set(state: State<App>, name: String, value: Value) {
 
 #[tauri::command(async)]
 fn list(state: State<App>, path: PathBuf) -> Reply<Room> {
-    let top = Part { name: String::new(), path: PathBuf::new() };
+    let top = Part { name: String::new(), path: PathBuf::new(), color: None };
     if path.as_os_str().is_empty() {
         let mut looks = state.looks.lock().unwrap();
         let mut items: Vec<Thing> = state.places.iter().filter_map(|p| files::item(p.path.clone(), true)).map(|i| state.thing(i, &mut looks)).collect();
@@ -94,11 +94,13 @@ fn list(state: State<App>, path: PathBuf) -> Reply<Room> {
     let mut parts = vec![top];
     if let Some((name, door)) = doors.filter(|(_, p)| path.starts_with(p)).max_by_key(|(_, p)| p.components().count()) {
         let mut at = door.clone();
-        parts.push(Part { name: name.clone(), path: at.clone() });
-        for step in path.strip_prefix(door).into_iter().flat_map(|p| p.components()) { at.push(step); parts.push(Part { name: step.as_os_str().to_string_lossy().into(), path: at.clone() }) }
-    } else { parts.push(Part { name: path.file_name().map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into()), path: path.clone() }) }
+        parts.push(Part { name: name.clone(), path: at.clone(), color: None });
+        for step in path.strip_prefix(door).into_iter().flat_map(|p| p.components()) { at.push(step); parts.push(Part { name: step.as_os_str().to_string_lossy().into(), path: at.clone(), color: None }) }
+    } else { parts.push(Part { name: path.file_name().map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into()), path: path.clone(), color: None }) }
     let mut looks = state.looks.lock().unwrap();
     let look = dressed(looks.get(&path), state.place(&path));
+    // A folder without a color of its own stands in the color of the one around it.
+    for part in &mut parts { part.color = dressed(looks.get(&part.path), state.place(&part.path)).and_then(|l| l.color) }
     let items = found.into_iter().map(|i| state.thing(i, &mut looks)).collect();
     let moved = std::mem::take(&mut looks.moved);
     drop(looks);
@@ -108,6 +110,10 @@ fn list(state: State<App>, path: PathBuf) -> Reply<Room> {
 
 #[tauri::command(async)]
 fn peek(path: PathBuf) -> Reply<Value> { files::peek(&path).map(|(full, pictures)| json!({ "full": full, "pictures": pictures })).map_err(words) }
+
+/// The first words of a file, to print on its paper.
+#[tauri::command(async)]
+fn lines(path: PathBuf) -> Option<String> { files::lines(&path) }
 
 #[tauri::command(async)]
 fn find(state: State<App>, path: PathBuf, text: String) -> Vec<Thing> {
@@ -284,7 +290,7 @@ fn main() {
                 if let Ok(reply) = reply { answer.respond(reply) }
             });
         })
-        .invoke_handler(tauri::generate_handler![start, set, list, peek, find, open, make, rename, move_to, copy, put_back, trash, restore, hold, held, wear, pull, watch, shown])
+        .invoke_handler(tauri::generate_handler![start, set, list, peek, lines, find, open, make, rename, move_to, copy, put_back, trash, restore, hold, held, wear, pull, watch, shown])
         .setup(|app| {
             let data = app.path().app_data_dir()?;
             fs::create_dir_all(&data)?;

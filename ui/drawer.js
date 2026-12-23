@@ -1,0 +1,35 @@
+// The first page is a drawer: your folders stand behind each other, as wide as the window.
+import { clamp, mix } from './spring.js';
+import { back, front, ink, PLAIN } from './folder.js';
+import { inside } from './icons.js';
+
+const svg = (box, inner, name) => { const el = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); el.setAttribute('viewBox', box); el.setAttribute('class', name); el.innerHTML = inner; return el; };
+const TAB = 'M0 40C17 40 15 0 38 0H172C195 0 193 40 210 40Z';
+/** Where the front begins below the top of the back. */
+export const LIP = 13;
+
+/** The parts of one of them. `where` is how far to the right its tab stands, from 0 to 1. */
+export function drawn(name, where, pictures) {
+  const make = kind => { const el = document.createElement('div'); el.className = kind; return el; };
+  const el = make('thing band'), rear = make('rear'), tab = svg('0 0 210 40', `<path d="${TAB}"/>`, 'tab'), sheets = make('sheets'), face = make('face'), art = make('art'), icon = svg('0 0 256 256', '', 'icon'), text = make('name');
+  tab.style.left = `calc(${where * 100}% - ${where * 210}px)`;
+  text.textContent = name;
+  art.append(icon, text); el.append(tab, rear, sheets, face, art);
+  const paper = shows => sheets.replaceChildren(...[0, 1, 2, 3].map(i => { const s = make('leaf'); if (shows[i]) s.style.backgroundImage = `url("${pictures(shows[i]).replace(/"/g, '%22')}")`; else s.classList.add('blank'); s.style.left = 6 + i * 23.5 + '%'; return s; }));
+  return {
+    el, art, icon, text, paper,
+    wear({ icon: which, color }) {
+      const c = color ?? PLAIN;
+      tab.style.fill = rear.style.background = back(c); face.style.background = front(c); art.style.color = icon.style.fill = ink(c, true);
+      icon.innerHTML = inside(which);
+    },
+    /** `open` from 0 to 1: the front drops and shows the paper. `deep` is how far. `lift` keeps the name in the middle of what you see of the front. */
+    draw(y, open, deep, lift) {
+      el.style.transform = `translateY(${y}px)`;
+      const o = clamp(open, -.2, 1.3), down = LIP + o * deep;
+      face.style.transform = `translateY(${down}px)`; art.style.transform = `translateY(${down + lift}px)`;
+      sheets.style.visibility = o > .01 ? '' : 'hidden';
+      if (o > .01) [...sheets.children].forEach((s, i) => { s.style.transform = `translateY(${mix(44, 11 + (i * 7) % 12, o)}px) rotate(${[-2.4, 1.6, -1.1, 2.6][i] * o}deg)`; });
+    },
+  };
+}

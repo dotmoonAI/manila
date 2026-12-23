@@ -40,7 +40,7 @@ export class Body {
       let x = this.at[k], v = this.v[k] ?? 0;
       if (still.matches) { x = to; v = 0; }
       else for (let i = 0; i < n; i++) { v += (this.stiff * (to - x) - damp * v) * d; x += v * d; }
-      const near = k === 'x' || k === 'y' ? .1 : .0015;
+      const near = k === 'x' || k === 'y' || k === 'q' ? .1 : k === 'r' ? .03 : .0015;
       if (Math.abs(to - x) < near && Math.abs(v) < near * 12) { x = to; v = 0; } else busy = true;
       this.at[k] = x; this.v[k] = v;
     }
