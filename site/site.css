@@ -46,11 +46,11 @@ h1 { position: absolute; inset: 0; font-weight: 600; letter-spacing: -.05em; lin
 
 #get { height: 100vh; height: 100svh; margin-bottom: 0; } #get .hold { position: relative; overflow: clip; display: flex; flex-direction: column; justify-content: flex-end; } #get .hold::before, #get .tab { display: none; } #get .hold::after { border-radius: 0; }
 #fall { position: absolute; inset: 0; } #fall .folder { position: absolute; left: 0; top: 0; will-change: transform; }
-#files { position: relative; display: grid; justify-items: start; font-weight: 600; font-size: min(clamp(62px, 13.2vw, 260px), 25svh); line-height: 1; letter-spacing: -.05em; } #files small { font-size: clamp(22px, 2.2vw, 40px); letter-spacing: -.03em; line-height: 1.3; margin-top: .3em; } #files a { text-decoration: none; }
+#files { position: relative; display: flex; flex-wrap: wrap; column-gap: .32em; font-weight: 600; font-size: min(11.6vw, 25svh, 250px); line-height: 1; letter-spacing: -.05em; } #files small { width: 100%; font-size: clamp(22px, 2.2vw, 40px); letter-spacing: -.03em; line-height: 1.3; margin-top: .3em; } #files a { text-decoration: none; }
 .small { position: relative; color: #a0a0a0; max-width: 34em; margin-top: 4svh; text-wrap: pretty; } footer { position: relative; display: flex; justify-content: space-between; gap: 24px; padding: 5svh 0 28px; color: #a0a0a0; font-size: 16px; }
 @media (max-width: 700px) {
   header { padding-block: 16px; } header a:nth-child(2) { display: none; } #lead { flex-direction: column; align-items: stretch; } .go { height: 58px; }
   h1 { flex-direction: column; gap: .06em; font-size: calc((100vw - 2 * var(--pad)) / 3.12); padding-bottom: 20svh; } #m { width: 1.75em; } #name { padding-right: 0; }
-  h2 { font-size: min(15.5vw, 11svh); } #throw .under { font-size: 18px; } #icons { gap: 0; } #icons button { width: 46px; height: 46px; padding: 9px; border-radius: 14px; } .tab { left: clamp(110px, var(--tab), calc(100% - 110px)); }
+  h2 { font-size: min(15.5vw, 11svh); } #throw .under { font-size: 18px; text-wrap: balance; } #files { flex-direction: column; font-size: min(19vw, 10.5svh); line-height: 1.04; } #icons { gap: 0; } #icons button { width: 46px; height: 46px; padding: 9px; border-radius: 14px; } .tab { left: clamp(110px, var(--tab), calc(100% - 110px)); }
 }
 @media (prefers-reduced-motion: reduce) { :root { scroll-behavior: auto; } }

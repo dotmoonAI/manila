@@ -6,7 +6,7 @@
 
 [Try it on the website](https://dotmoon.vercel.app/manilla) · Made by [DotMoon](https://dotmoon.vercel.app)
 
-[Download for Windows](https://github.com/dotmoonAI/manila/releases/latest/download/Manilla.exe). Android is next.
+[Download for Windows](https://github.com/dotmoonAI/manila/releases/latest/download/Manilla.exe) · [Download for Android](https://github.com/dotmoonAI/manila/releases/latest/download/Manilla.apk)
 
 </div>
 
@@ -17,6 +17,8 @@
 Every folder can have its own color and its own icon. Type what it's for and pick a face, or use any emoji. Run your hand over the colors and the whole window changes with you.
 
 Everything else is what you know: drag, drop, copy, rename, find. <kbd>Ctrl</kbd> <kbd>Z</kbd> takes it back.
+
+With Manilla on your phone too, you can throw things over. Press the **M** and then **throw** on both, once. From then on, pick something up and flick it: to the right on your computer, up on your phone. It goes straight there over the same Wi-Fi or a cable with USB tethering, locked, with no server in between.
 
 <br>
 
@@ -38,6 +40,8 @@ Everything else works without an account. Manilla sends your files nowhere. The 
 ## The first time
 
 Manilla is too new for Windows to know it. If a blue window says "Windows protected your PC", click **More info**, then **Run anyway**. Only do this with a Manilla from here or from [the website](https://dotmoon.vercel.app/manilla).
+
+On Android 11 or newer, open the file you downloaded. Android asks if your browser may install apps: allow it once. Then Manilla asks if it may see your files, because that is what it is for.
 
 ## Inside
 

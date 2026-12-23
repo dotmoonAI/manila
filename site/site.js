@@ -5,15 +5,15 @@ import { deep, stand } from './flood.js';
 import { ICONS, learn } from './icons.js';
 import { along, back as over } from './port.js';
 
-const OUT = true, WINDOWS = 'https://github.com/dotmoonAI/manila/releases/latest/download/Manilla.exe';
+const LATEST = 'https://github.com/dotmoonAI/manila/releases/latest/download/', APPS = [['Windows', 'Manilla.exe'], ['Android', 'Manilla.apk']];
 const PT = {
   'Manilla. Your files, in color.': 'Manilla. Seus arquivos, com cor.', 'Your files, in color.': 'Seus arquivos, com cor.', 'Download': 'Baixar', 'Terms': 'Termos',
   'Give it a face.': 'Dê uma cara pra ela.', 'Type what it’s for.': 'Escreva para que ela serve.', 'beach|music|travel|games|cat|love': 'praia|música|viagem|jogos|gato|amor',
   'Nothing like that': 'Nada assim', 'Drag. Drop. Done.': 'Arrastou. Soltou. Pronto.', 'Put the photos in.': 'Coloque as fotos.', '{n} to go.': 'Faltam {n}.', 'One to go.': 'Falta uma.', 'Moved.': 'Movido.', 'Undo': 'Desfazer', 'Photo': 'Foto',
   'Or let your AI tidy up.': 'Ou deixe a sua IA arrumar.', 'You watch. You can undo all of it.': 'Você só assiste. E dá para desfazer tudo.',
-  'Throw it over.': 'Joga pra lá.', 'To your phone and back, with no server. Coming with Android.': 'Pro celular e de volta, sem servidor. Chega com o Android.', 'Throw {what}': 'Jogar {what}', 'Songs': 'Músicas', 'Trip': 'Viagem', 'Work': 'Trabalho', 'Raspberries': 'Framboesas',
-  'Play the film': 'Ver o vídeo', 'Out very soon. Android is next.': 'Sai muito em breve. Depois vem o Android.', 'Android is next.': 'Depois vem o Android.',
-  'Free. Your files stay on your computer. If you let your AI in, it sees the folders and files it opens.': 'Grátis. Seus arquivos ficam no seu computador. Se você deixar sua IA entrar, ela vê as pastas e os arquivos que abrir.',
+  'Throw it over.': 'Joga pra lá.', 'To your phone and back. Same Wi-Fi or a cable, no server.': 'Pro celular e de volta. No mesmo Wi-Fi ou com um cabo, sem servidor.', 'Throw {what}': 'Jogar {what}', 'Songs': 'Músicas', 'Trip': 'Viagem', 'Work': 'Trabalho', 'Raspberries': 'Framboesas',
+  'Play the film': 'Ver o vídeo', 'Android asks if your browser may install apps. Allow it once.': 'O Android pergunta se o navegador pode instalar apps. Permita uma vez.',
+  'Free. Your files stay with you. If you let your AI in, it sees the folders and files it opens.': 'Grátis. Seus arquivos ficam com você. Se você deixar sua IA entrar, ela vê as pastas e os arquivos que abrir.',
 };
 const asked = new URLSearchParams(location.search).get('lang') || navigator.languages?.[0] || navigator.language || 'en', pt = /^pt/i.test(asked);
 const t = text => pt && PT[text] || text, $ = q => document.querySelector(q), all = (q, at = document) => [...at.querySelectorAll(q)];
@@ -248,7 +248,9 @@ film.addEventListener('ended', () => { film.controls = false; start.hidden = fal
 part('film').when = on => { if (!on) film.pause(); };
 
 // ---- and get it
-$('#files').innerHTML = OUT ? `<a href="${WINDOWS}">Windows</a><small>${t('Android is next.')}</small>` : `<span>Windows</span><small>${t('Out very soon. Android is next.')}</small>`;
+// The one you are holding comes first.
+if (/Android/i.test(navigator.userAgent)) APPS.reverse();
+$('#files').innerHTML = APPS.map(([name, file]) => `<a href="${LATEST + file}" translate="no">${name}</a>`).join('') + `<small>${t('Android asks if your browser may install apps. Allow it once.')}</small>`;
 const get = part('get'), field = $('#fall'); let crowd = [], hand = null;
 sizes.push(() => {
   const gap = W < 700 ? W / 4.4 : Math.max(120, W / 9.5), size = gap * .8, nx = Math.ceil(W / gap) + 1, ny = Math.max(1, Math.floor(H * (W < 700 ? .42 : .47) / (gap * .9))); field.replaceChildren(); crowd = [];
