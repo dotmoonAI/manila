@@ -6,10 +6,12 @@ jobs:
   release:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     env: { GH_TOKEN: "${{ github.token }}" }
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21, cache: gradle }
       - name: The app for Windows, as it was last built
         run: |
           mkdir -p ready got
@@ -23,11 +25,22 @@ jobs:
             gh run download "$run" -n "$name" -D "got/$name"
           done
           cp got/Manilla-Windows/*.exe ready/Manilla.exe
+      - name: The app for Android
+        env: { KEY: "${{ secrets.MANILLA_KEYSTORE }}", MANILLA_KEYSTORE_PASSWORD: "${{ secrets.MANILLA_KEYSTORE_PASSWORD }}" }
+        run: |
+          # Without the key phones couldn't update it later, so then it is only for Windows.
+          if [ -z "$KEY" ]; then echo "::warning::No Android app this time. Add the secrets MANILLA_KEYSTORE and MANILLA_KEYSTORE_PASSWORD first."; exit 0; fi
+          used=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/android.yml/runs?branch=main&per_page=1" --jq '.workflow_runs[0].conclusion')
+          if [ "$used" != success ]; then echo "::error::The newest Android app didn't pass its tests, or they are still going."; exit 1; fi
+          printf %s "$KEY" | base64 -d > "$RUNNER_TEMP/manilla.jks"
+          (cd android && MANILLA_KEYSTORE="$RUNNER_TEMP/manilla.jks" ./gradlew --console=plain --no-configuration-cache assembleRelease)
+          cp android/app/build/outputs/apk/release/app-release.apk ready/Manilla.apk
+          rm "$RUNNER_TEMP/manilla.jks"
       - name: Put it out
         run: |
           version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
           # What the update button looks at.
-          list='{}'; for pair in windows:Manilla.exe; do file=ready/${pair#*:}; list=$(jq --arg k "${pair%:*}" --arg v "$version" --arg f "${pair#*:}" --arg s "$(sha256sum "$file" | cut -d' ' -f1)" '.[$k] = { version: $v, file: $f, sha256: $s }' <<< "$list"); done
+          list='{}'; for pair in windows:Manilla.exe android:Manilla.apk; do file=ready/${pair#*:}; [ -f "$file" ] || continue; list=$(jq --arg k "${pair%:*}" --arg v "$version" --arg f "${pair#*:}" --arg s "$(sha256sum "$file" | cut -d' ' -f1)" '.[$k] = { version: $v, file: $f, sha256: $s }' <<< "$list"); done
           jq . <<< "$list" > ready/versions.json
           tag="v$version"; gh release view "$tag" > /dev/null 2>&1 && tag="$tag-$(date +%Y%m%d%H%M)"
           gh release create "$tag" ready/* --latest --title "Manilla $version" --notes "Your files, in color."
