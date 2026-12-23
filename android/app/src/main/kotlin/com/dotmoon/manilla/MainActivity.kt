@@ -4,6 +4,8 @@ import android.app.Activity
 import android.os.Build
 import android.os.Bundle
 import android.view.WindowInsets
+import android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+import android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
 import android.view.WindowManager
 import android.view.inputmethod.InputMethodManager
 import android.window.OnBackInvokedDispatcher
@@ -39,5 +41,7 @@ class MainActivity : Activity() {
     override fun onPause() { page?.onPause(); super.onPause() }
     override fun onDestroy() { page?.destroy(); page = null; super.onDestroy() }
     fun tell(event: String, value: Any? = null) { page?.tell(event, value) }
+    /** Dark or light, for the clock at the top and the buttons at the bottom. */
+    fun letters(dark: Boolean) { val both = APPEARANCE_LIGHT_STATUS_BARS or APPEARANCE_LIGHT_NAVIGATION_BARS; window.insetsController?.setSystemBarsAppearance(if (dark) both else 0, both) }
     fun keyboard() { val page = page ?: return; page.requestFocus(); getSystemService(InputMethodManager::class.java).showSoftInput(page, 0) }
 }

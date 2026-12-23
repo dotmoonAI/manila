@@ -7,6 +7,9 @@ import { t } from './words.js';
 
 const room = document.getElementById('look'), word = document.getElementById('word'), row = document.getElementById('icons'), wave = document.getElementById('wave');
 const bars = HUES.map((hue, i) => { const el = document.createElement('div'); for (let n = 0; n < 3; n++) { const b = document.createElement('b'); b.style.background = front(color(hue, n)); el.append(b); } wave.append(el); return { el, high: 0, v: 0 }; });
+// On a phone the darkest colors go on under Android's own buttons, where you can't touch.
+const feet = window.PHONE ? bars.map(({ el }) => { const foot = document.createElement('i'); foot.style.background = el.lastChild.style.background; return foot; }) : [];
+if (feet.length) { const floor = document.createElement('div'); floor.id = 'feet'; floor.append(...feet); wave.after(floor); }
 
 /** Shows `folder` big, starting from the rectangle `from`. Gives back the new look, or nothing when you changed your mind. */
 export function dress(folder, from, was, name) {
@@ -46,7 +49,7 @@ export function dress(folder, from, was, name) {
         const d = Math.abs(i + .5 - near), to = leaving ? 0 : .3 + .025 * Math.sin(ms / 700 + i * .5) + .7 * Math.exp(-d * d / 5.5);
         b.v += (260 * (to - b.high) - 22 * b.v) * step; b.high += b.v * step;
         b.el.style.transform = `scaleY(${Math.max(0, b.high).toFixed(4)})`;
-        b.el.style.setProperty('--fat', d < .5 ? 1 : 0);
+        if (feet[i]) feet[i].style.transform = `translateY(${(clamp(1 - b.high / .25, 0, 1) * 100).toFixed(1)}%)`;
       });
       if (leaving && bars.every(b => b.high < .01)) return false;
     });
@@ -66,12 +69,13 @@ export function dress(folder, from, was, name) {
       const hit = at(e);
       if (hit) { pressing = true; look.color = hit.color; body.v.s = -2.2; body.go({ s: 1 }, { stiff: 380, loose: .4 }); return; }
       if (e.target.closest('button')) return;
-      // On a phone the keyboard comes when you touch the words.
-      if (phone && e.target.closest('#word')) { setTimeout(() => { catcher.focus({ preventScroll: true }); window.__TAURI__.core.invoke('keyboard'); }); return; }
+      if (phone && e.target.closest('#word')) return;
       // A click on the folder, or next to it, means it is good like this.
       leave(true);
     };
     const up = () => { pressing = false; };
+    // On a phone the keyboard comes when you touch the words. Only after the whole tap: while your finger is still down, the page takes the focus away again.
+    const tapped = e => { if (phone && e.target.closest('#word')) { catcher.focus({ preventScroll: true }); window.__TAURI__.core.invoke('keyboard'); } };
     const key = e => {
       e.stopPropagation();
       if (e.isComposing) return;
@@ -91,7 +95,7 @@ export function dress(folder, from, was, name) {
     const begins = () => { if (phone) return; catcher.value = ''; before = typed; }, ends = () => { if (phone) return; if (before !== null) type(before + catcher.value); before = null; catcher.value = ''; };
     const catcher = document.getElementById('catch');
     catcher.value = ''; if (!phone) catcher.focus({ preventScroll: true });
-    const events = [[room, 'pointermove', move], [room, 'pointerdown', down], [window, 'pointerup', up], [window, 'keydown', key, true], [window, 'paste', paste], [catcher, 'input', said], [catcher, 'compositionstart', begins], [catcher, 'compositionend', ends]];
+    const events = [[room, 'pointermove', move], [room, 'pointerdown', down], [room, 'click', tapped], [window, 'pointerup', up], [window, 'keydown', key, true], [window, 'paste', paste], [catcher, 'input', said], [catcher, 'compositionstart', begins], [catcher, 'compositionend', ends]];
     for (const [who, what, go, first] of events) who.addEventListener(what, go, first);
 
     async function leave(keep) {

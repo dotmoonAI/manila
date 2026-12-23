@@ -22,8 +22,9 @@
 #hand button { padding: 5px 0; margin-right: .62em; } #hand button:active { opacity: .45; } #hand button:last-child { margin-right: 0; }
 
 /* Making it yours */
-.phone #look { touch-action: none; transition: --room .22s, transform .28s cubic-bezier(.2, .9, .3, 1); transform: translateY(calc(var(--kb, 0px) * -.5)); }
-.phone #word { font-size: 46px; top: 56%; } .phone #icons { top: 66%; height: 62px; } .phone #icons button { width: 60px; height: 60px; border-radius: 19px; } .phone #icons svg { width: 34px; height: 34px; } .phone #wave { height: 24vh; }
+.phone #look { touch-action: none; transition: --room .22s, transform .28s cubic-bezier(.2, .9, .3, 1); transform: translateY(calc(var(--kb, 0px) * -.5)); box-shadow: 0 60vh color-mix(in srgb, var(--room, #000) calc(var(--on, 0) * 100%), #0000); }
+.phone #word { font-size: 46px; top: 56%; } .phone #icons { top: 66%; height: 62px; } .phone #icons button { width: 60px; height: 60px; border-radius: 19px; } .phone #icons svg { width: 34px; height: 34px; } .phone #wave { height: 24vh; bottom: var(--low); }
+#feet { position: absolute; left: 0; right: 0; bottom: 0; height: var(--low); display: flex; overflow: hidden; } #feet i { flex: 1; margin: -1px -.5px 0 0; }
 
 .phone #fresh.about p { font-size: 38px; } .phone #fresh.about small { font-size: 20px; }
 

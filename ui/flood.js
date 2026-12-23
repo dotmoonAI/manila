@@ -10,7 +10,7 @@ export const paint = c => css(c);
 /** Everything in here stands in this color, with letters you can read on it. */
 export function stand(el, room, name) {
   const dark = room[0] > .6 && css([.24, .06, room[2]]);
-  el.style.setProperty(name, css(room)); el.style.setProperty('--fg', dark || '#fff'); el.style.setProperty('--on-fg', dark ? '#fff' : '#000');
+  el.style.setProperty(name, css(room)); el.style.setProperty('--fg', dark || '#fff'); el.style.setProperty('--on-fg', dark ? '#fff' : '#000'); window.PHONE?.wears(el, !!dark);
 }
 export const same = (a, b) => String(a) === String(b);
 

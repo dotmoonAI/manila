@@ -136,6 +136,7 @@ export function hand(app) {
     if (app.here.path) return app.up();
     invoke('leave');
   });
+  const looks = new MutationObserver(() => PHONE.wears()); looks.observe(document.body, { childList: true }); looks.observe($('look'), { attributes: true, attributeFilter: ['hidden'] });
   // Files may have changed while you were in another app.
   document.addEventListener('visibilitychange', () => { if (!document.hidden) app.refresh(); });
   return { show, bin: BIN, says: () => inBin() && app.here.things.length ? [t('It all goes by itself after 30 days.'), ' ', Object.assign(document.createElement('button'), { textContent: t('Empty it.'), onclick: () => { clear(); sure(app.here.things, t('all of it')); } })] : null };

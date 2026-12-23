@@ -5,6 +5,9 @@
   const waiting = new Map(), ears = {}; let count = 0;
   window.phoneReply = (id, worked, value) => { const [done, fail] = waiting.get(id) ?? []; waiting.delete(id); worked ? done?.(value) : fail?.(value); };
   window.phoneEvent = (name, payload) => ears[name]?.forEach(f => f({ payload }));
+  // The clock and Android's buttons are written on our colors, so they are dark or light like our own letters. What lies on top decides.
+  const worn = new Map(); let letters;
+  facts.wears = (el, dark) => { if (el) { worn.delete(el); worn.set(el, dark); } const on = [...worn].findLast(([el]) => el !== look && el.isConnected && !el.hidden)?.[1] ?? worn.get(look) ?? false; if (on !== letters) window.__TAURI__.core.invoke('letters', { dark: letters = on }).catch(() => {}); };
   // These only mean something on a computer, or are done by the page itself.
   const nothing = new Set(['shown', 'hold', 'reopen']);
   window.__TAURI__ = {
