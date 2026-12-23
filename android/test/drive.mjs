@@ -33,6 +33,11 @@ const enter = async name => { await tap(await spot(name)); await until(`inside $
 const has = path => sh(`[ -e '${path}' ] && echo yes || echo no`) === 'yes', back = () => sh('input keyevent 4');
 const front = () => sh('dumpsys activity activities | grep topResumedActivity'), keyboard = () => /mInputShown=true/.test(sh('dumpsys input_method | grep mInputShown'));
 const is = (a, b) => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${JSON.stringify(a)} is not ${JSON.stringify(b)}`); };
+/** The empty parts of the page have to be the color the page says. The screen as it is: 16 bytes about it, then red, green, blue and one more for each point. */
+const clean = async (where, el) => {
+  const said = await inside(`const c = new OffscreenCanvas(1, 1).getContext('2d'); c.fillStyle = getComputedStyle(${el}).backgroundColor; c.fillRect(0, 0, 1, 1); return [...c.getImageData(0, 0, 1, 1).data].slice(0, 3)`), raw = adb('exec-out', 'screencap'), wide = raw.readUInt32LE(0), high = raw.readUInt32LE(4);
+  for (const k of [.2, .4, .5, .62, .7]) { const i = 16 + (Math.round(high * k) * wide + 12) * 4, seen = [...raw.subarray(i, i + 3)]; if (seen.some((n, j) => Math.abs(n - said[j]) > 6)) throw new Error(`${where}: the page is ${seen} at ${k}, not ${said}`); }
+};
 /** A hill at night. */
 const png = (w, h, [r, g, b]) => {
   const rows = Buffer.concat(Array.from({ length: h }, (_, y) => Buffer.concat([Buffer.of(0), Buffer.concat(Array.from({ length: w }, (_, x) => { const sun = Math.hypot(x - w * .7, y - h * .35) < h * .14, hill = y > h * .7 + Math.sin(x / w * 5) * h * .12; return Buffer.from(sun ? [255, 244, 214] : hill ? [r >> 1, g >> 1, b >> 1] : [r, g, b]); }))])));
@@ -52,7 +57,7 @@ try {
     await until('your folders', async () => (await names()).includes('Documents'), 20_000); await wait(400); picture('coming'); await wait(1500); picture('home');
   });
   await step('into a folder, with small pictures', async () => {
-    await enter('Documents'); is((await names()).slice(0, 3), ['Lots', 'Music', 'Trip']); await until('three pictures', () => inside(`const i = [...document.querySelectorAll('img.tile')]; return i.length === 3 && i.every(i => i.naturalWidth > 0)`)); await wait(500); picture('documents');
+    await enter('Documents'); is((await names()).slice(0, 3), ['Lots', 'Music', 'Trip']); await until('three pictures', () => inside(`const i = [...document.querySelectorAll('img.tile')]; return i.length === 3 && i.every(i => i.naturalWidth > 0)`)); await wait(500); picture('documents'); await clean('Documents', 'document.body');
     const broken = await inside(`return !!app.here.order.find(o => o.item.name === 'broken.png').el.querySelector('.sheet')`); is(broken, true);
   });
   await step('holding one shows what you can do', async () => { await hold(await spot('Trip')); await until('the sentence', async () => (await hand()).startsWith('Trip | Make it yours')); await wait(500); picture('held'); });
@@ -70,8 +75,8 @@ try {
   });
   await step('make it yours', async () => {
     await wait(700); await hold(await spot('Trip')); await press('Make it yours'); await until('the big one', () => inside(`return !document.getElementById('look').hidden`)); await wait(900);
-    const w = await inside(`const r = document.getElementById('wave').getBoundingClientRect(); return [r.left + r.width * .62, r.bottom - r.height * .15]`); sh(`input swipe ${await px([w[0] - 120, w[1]])} ${await px(w)} 500`); await wait(300); picture('yours');
-    await tap(await word('word')); await until('the keyboard', keyboard); await wait(500); sh('input text music'); await until('an icon', () => inside(`return document.querySelectorAll('#icons .on').length === 1`)); await wait(300); picture('typing');
+    const w = await inside(`const r = document.getElementById('wave').getBoundingClientRect(); return [r.left + r.width * .62, r.bottom - r.height * .15]`); sh(`input swipe ${await px([w[0] - 120, w[1]])} ${await px(w)} 500`); await wait(700); picture('yours'); await clean('making it yours', `document.getElementById('look')`);
+    await tap(await word('word')); await until('the keyboard', keyboard); await wait(500); sh('input text music'); await until('an icon', () => inside(`return document.querySelectorAll('#icons .on').length === 1`)); await wait(300); picture('typing'); is(await inside(`return [...document.querySelectorAll('#icons button')].every(b => { const r = b.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; })`), true);
     back(); await until('no keyboard', () => !keyboard()); await wait(500); if (await inside(`return !document.getElementById('look').hidden`)) await tap(await inside(`const r = document.querySelector('#look > .folder').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]`));
     await until('it wears it', () => inside(`const o = app.here.order.find(o => o.item.name === 'Trip'); return document.getElementById('look').hidden && !!o.item.look?.color && !!o.item.look?.icon`)); await wait(700); picture('worn');
   });

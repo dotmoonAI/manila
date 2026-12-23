@@ -10,7 +10,7 @@ const BITS = ['sparkle', 'heart', 'star', 'music-notes', 'umbrella', 'airplane-t
 export function about(button, now, { turn, look, copy, enter, stay, exit }) {
   return new Promise(done => {
     const at = stage(), from = spotOf(button), says = at.says, rising = new Folder({ icon: BITS[0], color: color(HUES[14], 1) }, { full: false });
-    at.el.classList.add('about', 'says'); at.el.tabIndex = -1; at.rain.append(rising.el); at.el.style.setProperty('--behind', '#000'); at.el.style.setProperty('--on', 0); at.el.focus();
+    at.el.classList.add('about', 'says'); at.el.tabIndex = -1; at.rain.append(rising.el); at.el.style.setProperty('--behind', '#000'); at.el.style.setProperty('--on', 0); at.el.focus(); window.PHONE?.wears(at.el, false);
     button.style.visibility = 'hidden';
     let open = now.open, config = now.config, newer = null, trouble = '', copied = false, leaving = false, who = now.who, door = '', hue = 0, which = 0, busy = false;
     const pick = (text, go) => { const b = document.createElement('button'); b.textContent = text; b.onclick = e => { e.stopPropagation(); go(); }; return b; };
@@ -44,14 +44,14 @@ export function about(button, now, { turn, look, copy, enter, stay, exit }) {
       try { config = await turn(!open); open = !open; copied = false; body.v.q = open ? -3 : 2.4; body.go({ up: open ? 1 : 0, q: 0 }, { stiff: 190, loose: open ? .42 : .8 }); if (open) { which = (which + 1) % BITS.length; rising.wear({ icon: BITS[which], color: color(HUES[1 + (which * 9) % 23], 1) }); } } catch (why) { trouble = String(why); }
       busy = false; write();
     };
-    // The M stands still and white. Once it is open a folder looks out of it, and it goes through the colors.
+    // The M starts in the color of the letters around it, and stands still and white. Once it is open a folder looks out of it, and it goes through the colors.
     const x = () => innerWidth / 2, y = () => innerHeight * .4;
     const body = new Body({ go: 0, up: open ? 1 : 0, q: 0 }, () => {});
     const stop = each((ms, step) => {
       const { go, up, q } = body.at, k = clamp(go, 0, 1.06), s = from[2] + (at.size() * .92 - from[2]) * k, live = clamp(up);
       hue = (hue + step * 14) % 360;
       const mx = from[0] + (x() - from[0]) * k, my = from[1] + (y() - from[1]) * k, w = 27 * s;
-      at.path.style.fill = live < .01 ? 'var(--ink)' : `color-mix(in oklch, ${front(color(hue, 1))} ${live * 100}%, #fff)`;
+      at.path.style.fill = live < .01 ? `color-mix(in oklab, #fff ${(clamp(go) * 100).toFixed(1)}%, var(--ink))` : `color-mix(in oklch, ${front(color(hue, 1))} ${live * 100}%, #fff)`;
       at.put(mx, my, s, clamp(q, -.25, .25));
       rising.el.style.cssText = `width:${w}px;height:${w * 118 / 128}px;opacity:${up > .02 ? 1 : 0};transform:translate(${mx - w / 2}px,${my - (18 + 28 * up) * s + Math.sin(ms / 640) * s * .8 * up}px) rotate(${Math.sin(ms / 900) * 5 * up}deg)`;
     });

@@ -8,7 +8,11 @@ export const TONES = [[.86, .085], [.73, .165], [.55, .16]], GREYS = [[.93, 0], 
 export const tone = (hue, n) => hue == null ? GREYS[n] : TONES[n];
 export const color = (hue, n) => { const [l, c] = tone(hue, n); return [l, c, Math.round(hue ?? 0)]; };
 export const PLAIN = [.93, 0, 0];
-const css = ([l, c, h]) => `oklch(${l.toFixed(3)} ${c.toFixed(3)} ${h})`;
+/** Lightness, strength and hue as a color a screen can show. Some of ours are stronger than that, and an Android phone draws those as something else. */
+export const css = ([l, c, h]) => {
+  const a = c * Math.cos(h * Math.PI / 180), b = c * Math.sin(h * Math.PI / 180), L = (l + .3963377774 * a + .2158037573 * b) ** 3, M = (l - .1055613458 * a - .0638541728 * b) ** 3, S = (l - .0894841775 * a - 1.291485548 * b) ** 3;
+  return `rgb(${[4.0767416621 * L - 3.3077115913 * M + .2309699292 * S, -1.2684380046 * L + 2.6097574011 * M - .3413193965 * S, -.0041960863 * L - .7034186147 * M + 1.707614701 * S].map(n => ((n = clamp(n)) > .0031308 ? 1.055 * n ** (1 / 2.4) - .055 : 12.92 * n) * 255).map(n => n.toFixed(1)).join(' ')})`;
+};
 export const front = c => css(c), back = ([l, c, h]) => css([l * .8, c * .92, h]);
 /** The icon is pressed into the front: the same color, only deeper. On dark folders it is lighter. */
 export const ink = ([l, c, h], strong) => css(l > .5 ? [l * (strong ? .36 : .5), Math.min(.12, c * .75), h] : [l + .36, c * .8, h]);

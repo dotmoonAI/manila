@@ -6,8 +6,8 @@
   window.phoneReply = (id, worked, value) => { const [done, fail] = waiting.get(id) ?? []; waiting.delete(id); worked ? done?.(value) : fail?.(value); };
   window.phoneEvent = (name, payload) => ears[name]?.forEach(f => f({ payload }));
   // The clock and Android's buttons are written on our colors, so they are dark or light like our own letters. What lies on top decides.
-  const worn = new Map(); let letters;
-  facts.wears = (el, dark) => { if (el) { worn.delete(el); worn.set(el, dark); } const on = [...worn].findLast(([el]) => el !== look && el.isConnected && !el.hidden)?.[1] ?? worn.get(look) ?? false; if (on !== letters) window.__TAURI__.core.invoke('letters', { dark: letters = on }).catch(() => {}); };
+  const worn = new Map(); let letters = 'false,false';
+  facts.wears = (el, bright) => { if (el) { worn.delete(el); worn.set(el, bright); } const top = [...worn].findLast(([el]) => el !== look && el.isConnected && !el.hidden), dark = top?.[1] ?? worn.get(look) ?? false, low = top ? top[0].id !== 'look' && dark : facts.under?.() ?? dark; if (letters !== (letters = dark + ',' + low)) window.__TAURI__.core.invoke('letters', { dark, low }).catch(() => {}); };
   // These only mean something on a computer, or are done by the page itself.
   const nothing = new Set(['shown', 'hold', 'reopen']);
   window.__TAURI__ = {

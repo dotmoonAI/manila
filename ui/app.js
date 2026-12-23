@@ -132,7 +132,7 @@ function arrange(layer = here, go = { stiff: 190, loose: .8 }) {
     if (go && !one.held) { if (one.el || near(one.slot.y)) { one.body.go({ ...one.slot, s: 1, o: 1, r: 0 }, go); } else one.body.put({ ...one.slot, s: 1, o: 1 }); }
   }
   layer.shown = n + (layer.path ? 0 : layer.order.filter(one => one.band && !one.gone).length);
-  floor.style.height = layer.first + Math.ceil(n / layer.columns) * layer.tall + 60 + 'px';
+  floor.style.height = layer.first + Math.ceil(n / layer.columns) * layer.tall + 60 + LOW + 'px';
   look();
 }
 const near = (y, more = 500) => y > room.scrollTop - more && y < room.scrollTop + innerHeight + more;

@@ -130,7 +130,7 @@ object Manilla {
                 try { window.startActivity(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, us)) } catch (_: ActivityNotFoundException) { go(window, Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)) }
             }
             "keyboard" -> withContext(Dispatchers.Main) { window.keyboard() }
-            "letters" -> withContext(Dispatchers.Main) { window.letters(a.getBoolean("dark")) }
+            "letters" -> withContext(Dispatchers.Main) { window.letters(a.getBoolean("dark"), a.getBoolean("low")) }
             "buzz" -> app.getSystemService(Vibrator::class.java).vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_CLICK))
             "leave" -> withContext(Dispatchers.Main) { window.moveTaskToBack(true) }
             else -> throw Problem("unknown command $name")

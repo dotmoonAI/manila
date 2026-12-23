@@ -14,7 +14,7 @@ if (feet.length) { const floor = document.createElement('div'); floor.id = 'feet
 /** Shows `folder` big, starting from the rectangle `from`. Gives back the new look, or nothing when you changed your mind. */
 export function dress(folder, from, was, name) {
   return new Promise(done => {
-    const H = innerHeight, W = innerWidth, phone = !!window.PHONE, size = Math.min(H * .5, W * (phone ? .62 : .46), 560), look = { ...was };
+    const H = innerHeight, W = innerWidth, phone = window.PHONE, size = Math.min(H * .5, W * (phone ? .62 : .46), 560), look = { ...was };
     let typed = '', found = [], pick = -1, over = null, near = -9, pressing = false, leaving = false, blinkAt = 0;
     room.hidden = false;
     folder.el.classList.add('big');
@@ -37,7 +37,7 @@ export function dress(folder, from, was, name) {
     };
     const choose = () => { [...row.children].forEach((b, i) => b.classList?.toggle('on', i === pick)); if (found[pick] && found[pick] !== look.icon) { look.icon = found[pick]; wear(look, true); } };
     const type = text => {
-      typed = text.slice(0, 24); found = find(typed); pick = found.length ? 0 : -1; show();
+      typed = text.slice(0, 24); found = find(typed).slice(0, phone ? 7 : 9); pick = found.length ? 0 : -1; show();
       if (!typed) { look.icon = was.icon; wear(look, true); } else choose();
     };
     wear(look); show();
@@ -48,8 +48,9 @@ export function dress(folder, from, was, name) {
       bars.forEach((b, i) => {
         const d = Math.abs(i + .5 - near), to = leaving ? 0 : .3 + .025 * Math.sin(ms / 700 + i * .5) + .7 * Math.exp(-d * d / 5.5);
         b.v += (260 * (to - b.high) - 22 * b.v) * step; b.high += b.v * step;
-        b.el.style.transform = `scaleY(${Math.max(0, b.high).toFixed(4)})`;
-        if (feet[i]) feet[i].style.transform = `translateY(${(clamp(1 - b.high / .25, 0, 1) * 100).toFixed(1)}%)`;
+        const away = feet[i] ? (clamp(1 - b.high / .25) * phone.low).toFixed(1) : 0;
+        b.el.style.transform = `translateY(${away}px) scaleY(${Math.max(0, b.high).toFixed(4)})`;
+        if (feet[i]) feet[i].style.transform = `translateY(${away}px)`;
       });
       if (leaving && bars.every(b => b.high < .01)) return false;
     });

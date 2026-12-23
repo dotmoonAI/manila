@@ -1,7 +1,7 @@
 // Going into a folder: it grows until you are in it. Going out, it shrinks back to its place.
 import { mix, tween } from './spring.js';
+import { css } from './folder.js';
 
-const css = ([l, c, h]) => `oklch(${l.toFixed(3)} ${c.toFixed(3)} ${h})`;
 /** Deep yellow and orange are brown, and nobody wants a brown room. Those stay bright, with dark letters. */
 const sunny = c => c[1] > .01 && c[0] > .6 && c[2] > 38 && c[2] < 118;
 /** The color of the room behind a folder: its own, only deep enough to read on. */

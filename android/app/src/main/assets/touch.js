@@ -1,6 +1,6 @@
 // Your finger, on the same page a mouse uses. A tap opens. Holding picks something up: then you carry it, or say what to do with it.
 import { clamp, pause } from './spring.js';
-import { color, HUES } from './folder.js';
+import { color, HUES, PLAIN } from './folder.js';
 import { drawn } from './drawer.js';
 import { count, more, t } from './words.js';
 
@@ -136,6 +136,8 @@ export function hand(app) {
     if (app.here.path) return app.up();
     invoke('leave');
   });
+  // On the first page Android's buttons are on the last drawer.
+  PHONE.under = () => { const last = app.here && !app.here.path && !app.query && app.here.order.findLast(one => one.band && !one.gone); return last ? (last.item.look?.color ?? PLAIN)[0] > .6 : undefined; }; PHONE.wears();
   const looks = new MutationObserver(() => PHONE.wears()); looks.observe(document.body, { childList: true }); looks.observe($('look'), { attributes: true, attributeFilter: ['hidden'] });
   // Files may have changed while you were in another app.
   document.addEventListener('visibilitychange', () => { if (!document.hidden) app.refresh(); });

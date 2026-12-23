@@ -42,6 +42,6 @@ class MainActivity : Activity() {
     override fun onDestroy() { page?.destroy(); page = null; super.onDestroy() }
     fun tell(event: String, value: Any? = null) { page?.tell(event, value) }
     /** Dark or light, for the clock at the top and the buttons at the bottom. */
-    fun letters(dark: Boolean) { val both = APPEARANCE_LIGHT_STATUS_BARS or APPEARANCE_LIGHT_NAVIGATION_BARS; window.insetsController?.setSystemBarsAppearance(if (dark) both else 0, both) }
+    fun letters(dark: Boolean, low: Boolean) { window.insetsController?.setSystemBarsAppearance((if (dark) APPEARANCE_LIGHT_STATUS_BARS else 0) or (if (low) APPEARANCE_LIGHT_NAVIGATION_BARS else 0), APPEARANCE_LIGHT_STATUS_BARS or APPEARANCE_LIGHT_NAVIGATION_BARS) }
     fun keyboard() { val page = page ?: return; page.requestFocus(); getSystemService(InputMethodManager::class.java).showSoftInput(page, 0) }
 }
