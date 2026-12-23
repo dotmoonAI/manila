@@ -370,6 +370,9 @@ function only(one) { clear(); if (one?.band) { choose(one); anchor = one; return
 
 let press = null;
 const lasso = $('lasso');
+let lassos = 0;
+/** The box lets go softly, unless you are already drawing the next one. */
+function unlasso() { if (lasso.hidden) return; const n = ++lassos; tween(190, k => { if (n === lassos) lasso.style.opacity = 1 - k; }).then(() => { if (n === lassos) lasso.hidden = true; }); }
 floor.addEventListener('pointerdown', e => {
   if (e.button || e.target.isContentEditable || e.target.closest('button, #hero')) return;
   close(); room.focus({ preventScroll: true });
@@ -391,12 +394,12 @@ addEventListener('pointermove', e => {
   if (press.one) return;
   const y0 = press.y + press.top, y1 = e.clientY + room.scrollTop, box = { l: Math.min(press.x, e.clientX), r: Math.max(press.x, e.clientX), t: Math.min(y0, y1), b: Math.max(y0, y1) };
   if (!lasso.parentNode.isSameNode(floor)) floor.append(lasso);
-  lasso.hidden = false; lasso.style.cssText = `left:${box.l}px;top:${box.t}px;width:${box.r - box.l}px;height:${box.b - box.t}px`;
+  lassos++; lasso.hidden = false; lasso.style.cssText = `left:${box.l}px;top:${box.t}px;width:${box.r - box.l}px;height:${box.b - box.t}px`;
   for (const one of visible()) { const { x, y } = one.slot, hit = x < box.r && x + 128 > box.l && y + 20 < box.b && y + here.tall - 30 > box.t; if (chosen.has(one) !== (hit || press.more && press.was.has(one))) choose(one, !chosen.has(one)); }
   if (e.clientY > innerHeight - 40) room.scrollTop += 14; else if (e.clientY < 60) room.scrollTop -= 14;
 });
 addEventListener('pointerup', e => {
-  const was = press; press = null; lasso.hidden = true;
+  const was = press; press = null; unlasso();
   if (!was) return;
   if (was.moving && was.held) return drop(e, was);
   if (was.one && !was.moving && !was.more && !e.shiftKey && chosen.size > 1) only(was.one);
