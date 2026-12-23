@@ -25,6 +25,8 @@ class Thing {
     if (!this.el) return;
     this.el.style.transform = `translate(${a.x}px,${a.y}px) scale(${Math.max(0, a.s)})`;
     this.el.style.opacity = clamp(a.o);
+    // A layer of its own costs memory, so only what moves has one.
+    const moves = this.body.stop ? 'transform, opacity' : ''; if (this.moves !== moves) this.el.style.willChange = this.moves = moves;
     if (this.folder && (this.folder.open !== a.open || this.folder.pop !== a.pop)) this.folder.draw(a.open, a.pop);
   }
   /** Things far out of sight aren't in the page at all. */
@@ -48,7 +50,7 @@ class Thing {
     this.layer.el.append(el);
     this.draw(this.body.at);
   }
-  hide() { this.el?.remove(); this.el = this.folder = null; }
+  hide() { this.el?.remove(); this.el = this.folder = null; this.moves = ''; }
   get art() { return this.el?.querySelector('.art').getBoundingClientRect(); }
 }
 
@@ -108,7 +110,7 @@ function lead(folder, from) {
   svg.style.cssText = `width:128px;height:118px;transform-origin:0 0`;
   const body = new Body({ x: from?.x ?? at.x, y: from?.y ?? at.y - 30, s: from ? from.width / 128 : at.size / 128 * .8, o: from ? 1 : 0, open: folder.open, pop: 1 }, a => { svg.style.transform = `translate(${a.x}px,${a.y}px) scale(${Math.max(0, a.s)})`; svg.style.opacity = clamp(a.o); folder.draw(a.open, a.pop); });
   body.put({});
-  stage = { folder, body, at, home() { this.at = big(); this.body.go({ x: this.at.x, y: this.at.y, s: this.at.size / 128, o: 1 }, { stiff: 190, loose: .72 }); } };
+  stage = { folder, body, at, born: performance.now(), home() { this.at = big(); this.body.go({ x: this.at.x, y: this.at.y, s: this.at.size / 128, o: 1 }, { stiff: 190, loose: .72 }); } };
   svg.onclick = () => dressHero();
   svg.onpointerenter = () => stage?.folder === folder && body.go({ open: .75 }, { stiff: 300, loose: .5 }); svg.onpointerleave = () => stage?.folder === folder && body.go({ open: .42 }, { stiff: 300, loose: .5 });
   body.go({ x: at.x, y: at.y, s: at.size / 128, o: 1, open: .42 }, { stiff: 190, loose: .72 });
@@ -125,7 +127,7 @@ function call(text, asking = false) {
 }
 function sentence() {
   const n = here.shown, word = (text, go) => { const b = document.createElement('button'); b.textContent = text; b.onclick = go; b.tabIndex = -1; return b; }, parts = [];
-  if (query) parts.push(t(n === 0 ? 'Nothing for “{q}”.' : n === 1 ? 'One for “{q}”.' : '{n} for “{q}”.', { n: count(n), q: query }));
+  if (query) parts.push(t(n === 0 && looking ? 'Looking for “{q}”…' : n === 0 ? 'Nothing for “{q}”.' : n === 1 ? 'One for “{q}”.' : '{n} for “{q}”.', { n: count(n), q: query }));
   else if (!here.path) return says.replaceChildren();
   else if (!n) parts.push(t('Nothing in here yet.'));
   else if (n === 1) parts.push(t('One thing.'));
@@ -241,11 +243,11 @@ async function open(one) {
 const shake = one => { one.body.v.x = 700; one.body.go({ x: one.slot.x, open: 0 }, { stiff: 700, loose: .22 }); };
 
 // ---- finding: just type
-let asked = 0;
+let asked = 0, looking = false;
 async function search() {
   const words = plain(query).split(' ').filter(Boolean), fits = one => { const name = plain(one.item.name); return words.every(w => name.includes(w)); }, my = ++asked, layer = here;
   call(query || (layer.path ? layer.name : t('Your stuff')), !!query);
-  title.style.opacity = 1; title.style.filter = '';
+  title.style.opacity = 1; title.style.filter = ''; looking = !!query;
   if (query && room.scrollTop) room.scrollTop = 0;
   for (const one of layer.order) { const gone = !!query && !fits(one); if (gone && !one.gone) one.body.go({ s: .5, o: 0 }, { stiff: 300, loose: 1 }); one.gone = gone; }
   layer.order = layer.order.filter(one => { if (one.deep && (!query || one.gone)) { one.hide(); return false; } return true; });
@@ -255,6 +257,7 @@ async function search() {
   if (my !== asked) return;
   const found = await invoke('find', { path: layer.path, text: query }).catch(() => []);
   if (my !== asked || layer !== here) return;
+  looking = false;
   const have = new Set(layer.order.map(one => one.item.path));
   for (const item of found) if (!have.has(item.path)) { const one = new Thing(item, layer); one.deep = true; one.fresh = true; layer.order.push(one); }
   arrange(layer, { stiff: 230, loose: .78 });
@@ -362,7 +365,8 @@ async function yours(one) {
   one.body.at.open = 0; one.body.v.s = -2; one.body.go({ s: 1, open: 0 }, { stiff: 380, loose: .4 });
 }
 async function dressHero() {
-  if (!stage || busy) return;
+  // While it still flies here, a click was meant for something else.
+  if (!stage || busy || performance.now() - stage.born < 450) return;
   const { folder, body } = stage, from = folder.el.getBoundingClientRect(), mine = stage, was = folder.look;
   body.end();
   const { look: chosenLook, land } = await dress(folder, from, was, here.name);

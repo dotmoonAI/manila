@@ -4,7 +4,7 @@ const PT = {
   '{n} things, {sort} first.': '{n} coisas, {sort} primeiro.', 'One thing.': 'Uma coisa.', 'Nothing in here yet.': 'Nada aqui ainda.',
   'newest': 'as novas', 'biggest': 'as maiores', 'folders': 'as pastas', 'A to Z': 'de A a Z', '{n} things, {sort}.': '{n} coisas, {sort}.',
   'Make a folder.': 'Criar uma pasta.', 'New folder': 'Nova pasta',
-  '{n} for “{q}”.': '{n} para “{q}”.', 'Nothing for “{q}”.': 'Nada para “{q}”.', 'One for “{q}”.': 'Uma para “{q}”.',
+  '{n} for “{q}”.': '{n} para “{q}”.', 'Looking for “{q}”…': 'Procurando “{q}”…', 'Nothing for “{q}”.': 'Nada para “{q}”.', 'One for “{q}”.': 'Uma para “{q}”.',
   'Type what it’s for.': 'Escreva para que ela serve.', 'Nothing like that': 'Nada assim',
   'Open': 'Abrir', 'Make it yours': 'Deixar do seu jeito', 'Rename': 'Renomear', 'Copy': 'Copiar', 'Cut': 'Recortar', 'Paste': 'Colar', 'Throw away': 'Jogar fora', 'Show in the other one': 'Mostrar no Explorador',
   'Thrown away.': 'Foi para a lixeira.', 'Moved.': 'Movido.', 'Copied.': 'Copiado.', 'Undo': 'Desfazer', 'Undone.': 'Desfeito.',

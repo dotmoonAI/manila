@@ -16,7 +16,7 @@ header { position: fixed; z-index: 20; inset: 0 0 auto; height: 64px; padding: 0
 #title .q::after { content: ''; display: inline-block; width: .055em; height: .8em; margin-left: .05em; vertical-align: -.07em; background: #fff; border-radius: 1em; animation: blink 1.06s steps(2, jump-none) infinite; } @keyframes blink { 50% { opacity: 0; } }
 #says { position: absolute; left: var(--pad); font-size: clamp(19px, 1.9vw, 27px); letter-spacing: -.025em; color: #8a8a8a; white-space: nowrap; } #says button { color: #fff; text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: .22em; } #says button:hover { text-decoration-thickness: 3px; }
 .layer { position: absolute; inset: 0; } .layer.old { pointer-events: none; }
-.thing { position: absolute; left: 0; top: 0; will-change: transform, opacity; transform-origin: 64px 60px; }
+.thing { position: absolute; left: 0; top: 0; transform-origin: 64px 60px; }
 .art { position: relative; width: 128px; height: 118px; display: grid; align-items: end; } .thing .folder { width: 128px; height: 118px; }
 .tile { position: relative; margin: 0 0 7px 2px; justify-self: start; display: block; border-radius: 9px; } img.tile { max-width: 124px; max-height: 104px; min-width: 26px; min-height: 26px; object-fit: cover; -webkit-user-drag: none; background: #1b1b1b; }
 .sheet { width: 80px; height: 102px; background: #232323; border-radius: 10px; padding: 11px 10px; display: flex; align-items: end; font-weight: 700; font-size: 21px; letter-spacing: -.045em; line-height: 1; color: #fff; overflow: hidden; } .sheet.long { font-size: 15px; letter-spacing: -.03em; }

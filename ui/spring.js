@@ -46,7 +46,7 @@ export class Body {
     }
     this.draw(this.at);
     if (busy) return;
-    this.stop = null; const then = this.then; this.then = null; then?.(); return false;
+    this.stop = null; this.draw(this.at); const then = this.then; this.then = null; then?.(); return false;
   }
   end() { this.stop?.(); this.stop = null; }
 }
