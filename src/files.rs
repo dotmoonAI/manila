@@ -312,7 +312,7 @@ mod tests {
         let file = |name: &str, bytes: &[u8]| { let path = folder.path().join(name); fs::write(&path, bytes).unwrap(); lines(&path) };
         assert_eq!(file("a.txt", "One\n\n  Dois é\n".as_bytes()).as_deref(), Some("One\n  Dois é\n"));
         assert!(file("b.txt", b"").is_none() && file("c.txt", &[0, 159, 146, 150]).is_none());
-        assert!(file("long.txt", "é".repeat(5000).as_bytes()).unwrap().chars().count() <= 60);
+        assert_eq!(file("long.txt", "é".repeat(5000).as_bytes()).unwrap().trim_end().chars().count(), 60);
         assert!(lines(&folder.path().join("nowhere")).is_none());
     }
     #[test]

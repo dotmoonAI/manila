@@ -301,7 +301,7 @@ fn main() {
             let mut args = String::from("--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --disable-background-networking");
             if cfg!(feature = "driven") { args += " --remote-debugging-port=9222 --remote-allow-origins=*" }
             let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
-                .title("Manila").inner_size(1180.0, 760.0).min_inner_size(560.0, 460.0).center().visible(false)
+                .title("Manilla").inner_size(1180.0, 760.0).min_inner_size(560.0, 460.0).center().visible(false)
                 .decorations(false).shadow(true).background_color(tauri::window::Color(0, 0, 0, 255))
                 .additional_browser_args(&args)
                 .on_navigation(|url| url.host_str() == Some("tauri.localhost") || url.scheme() == "tauri")
@@ -313,7 +313,7 @@ fn main() {
             Ok(())
         })
         .run(tauri::generate_context!())
-        .expect("Manila could not start");
+        .expect("Manilla could not start");
 }
 
 /// "%20" and its friends, back to what they were.

@@ -1,5 +1,5 @@
 [package]
-name = "manila"
+name = "manilla"
 version = "0.1.0"
 description = "Folders that are yours."
 authors = ["DotMoon"]

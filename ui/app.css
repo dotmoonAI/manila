@@ -2,13 +2,15 @@
 @font-face { font-family: Hanken; font-weight: 100 900; src: url(hanken-latin.woff2) format('woff2'); }
 @property --ground { syntax: '<color>'; inherits: true; initial-value: #000; }
 @property --room { syntax: '<color>'; inherits: false; initial-value: #000; }
+@property --fg { syntax: '<color>'; inherits: true; initial-value: #fff; }
 @property --head { syntax: '<color>'; inherits: true; initial-value: #000; }
 * { box-sizing: border-box; margin: 0; -webkit-tap-highlight-color: transparent; }
 [hidden] { display: none !important; }
-:root { --pad: clamp(26px, 4.2vw, 64px); --fg: #fff; --on-fg: #000; --soft: color-mix(in srgb, var(--fg) 62%, #0000); color-scheme: dark; transition: --head .4s; } :root.fade { transition: --head .4s, --ground .45s; }
+:root { --pad: clamp(26px, 4.2vw, 64px); --fg: #fff; --on-fg: #000; --soft: color-mix(in srgb, var(--fg) 62%, #0000); color-scheme: dark; transition: --head .4s, --fg .35s; } :root.fade { transition: --head .4s, --fg .35s, --ground .45s; }
 html, body { height: 100%; overflow: hidden; background: var(--ground); color: var(--fg); font: 600 15.5px/1.25 Hanken, 'Segoe UI', system-ui, sans-serif; letter-spacing: -.012em; user-select: none; -webkit-user-select: none; cursor: default; }
 button { font: inherit; letter-spacing: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; } :focus { outline: none; }
-header { position: fixed; z-index: 20; inset: 0 0 auto; height: 64px; padding: 0 16px 0 var(--pad); display: flex; align-items: center; background: linear-gradient(var(--head) 55%, #0000); }
+header { position: fixed; z-index: 20; inset: 0 0 auto; height: 64px; padding: 0 16px 0 var(--pad); display: flex; align-items: center; }
+header::before { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(var(--head) 55%, #0000); opacity: 0; transition: opacity .3s; pointer-events: none; } .down header::before { opacity: 1; }
 #crumbs { flex: 1; min-width: 0; display: flex; align-items: center; height: 100%; overflow: hidden; } #crumbs button { white-space: nowrap; color: var(--soft); padding: 6px 0; transition: color .15s; overflow: hidden; text-overflow: ellipsis; } #crumbs button:last-of-type { color: var(--fg); } #crumbs button + button::before { content: '/'; opacity: .5; margin: 0 .55em; } @media (hover: hover) { #crumbs button:hover { color: var(--fg); } } #crumbs .over { color: var(--fg); text-decoration: underline; text-underline-offset: 5px; text-decoration-thickness: 2px; }
 #frame { display: flex; } #frame button { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; } #frame button:hover { background: color-mix(in srgb, var(--fg) 14%, #0000); } #frame svg { width: 12px; height: 12px; fill: none; stroke: var(--fg); stroke-width: 1.4; stroke-linecap: round; }
 

@@ -1,5 +1,5 @@
 // The room: a folder's name in very big letters, and what came out of it.
-import { Body, clamp, pause, still, tween } from './spring.js';
+import { Body, clamp, mix, pause, still, tween } from './spring.js';
 import { Folder, ink, PLAIN } from './folder.js';
 import { drawn } from './drawer.js';
 import { deep, flood, paint as css, same, stand } from './flood.js';
@@ -81,15 +81,29 @@ class Band extends Thing {
   /** What you see of its front. */
   get front() { const r = this.parts.art.getBoundingClientRect(); return { x: 0, y: r.y, width: innerWidth, height: r.height }; }
 }
-let raised = null;
-/** The one under your hand comes out of the drawer, and the others make room. */
-function raise(one, go = { stiff: 240, loose: .6 }) { if (one === raised) return; raised = one; if (here && !here.path) shelve(go); }
+let raised = null, lens = null;
+const inDrawer = () => here.order.filter(one => one.band && !one.gone), DRAWER = 96;
+const water = { stiff: 210, loose: 1 };
+/** Your hand moves through the drawer: what is under it opens, and the ones beside it already a bit. `at` counts in folders, and nothing is open without it. */
+function through(at) {
+  if (!here || here.path || query || at === lens) return;
+  lens = at;
+  const bands = inDrawer(), near = at == null ? null : bands[Math.round(at)] ?? null;
+  raised = near;
+  if (performance.now() - arrived > 650) shelve(water);
+}
+const raise = one => through(one ? inDrawer().indexOf(one) : null);
+const under = y => clamp((y + room.scrollTop - DRAWER) / here.tall - .5, 0, inDrawer().length - 1);
 function shelve(go = { stiff: 190, loose: .78 }) {
-  const layer = here, bands = layer.order.filter(one => one.band && !one.gone), n = Math.max(1, bands.length), top = query ? HEAD.top + HEAD.high + 104 : 96;
+  const layer = here, bands = inDrawer(), n = Math.max(1, bands.length), top = query ? HEAD.top + HEAD.high + 104 : DRAWER;
   layer.columns = 1; layer.tall = query ? 104 : Math.max(62, (innerHeight - top) / n);
-  const up = raised && bands.includes(raised) && !query, drop = layer.drop = clamp(layer.tall * .95, 70, 120), least = up ? layer.tall - drop / Math.max(2, n - 1) : layer.tall;
+  const up = lens != null && !query, drop = layer.drop = clamp(layer.tall * .95, 70, 120), least = up ? layer.tall - drop / Math.max(2, n - 1) : layer.tall;
   let y = top;
-  for (const one of bands) { one.slot = { x: 0, y }; y += one === raised && up ? layer.tall + drop : least; one.size(); if (go) one.body.go({ ...one.slot, o: 1, q: one === raised && up ? 0 : (least - layer.tall) / 2, open: one === raised && up ? 1 : 0 }, go); }
+  bands.forEach((one, i) => {
+    const k = up ? clamp(1 - Math.abs(lens - i)) : 0, w = k * k * (3 - 2 * k);
+    one.slot = { x: 0, y }; y += mix(least, layer.tall + drop, w); one.size();
+    if (go) one.body.go({ ...one.slot, o: 1, q: mix(least - layer.tall, 0, w) / 2, open: w }, go);
+  });
   for (const one of layer.order) if (one.band && one.gone) { one.slot = { x: 0, y: innerHeight + 80 }; one.body.go({ ...one.slot, open: 0 }, { stiff: 210, loose: .95 }); }
   return !query ? top + n * layer.tall : bands.length ? y : HEAD.top + HEAD.high + 36;
 }
@@ -199,7 +213,7 @@ async function visit(path, { from = null, quiet = false } = {}) {
   if (here) seen.set(here.path, room.scrollTop);
   const old = here, was = stage, scrolled = room.scrollTop, out = old && old.path !== path && old.path.startsWith(path) ? old.parts[old.parts.findIndex(p => p.path === path) + 1]?.path : null, inn = out != null;
   const door = from?.art, wide = from?.band && from.front, spoken = from?.band && from.parts.text.getBoundingClientRect(), mouthWas = old && mouth(), leaving = title.getBoundingClientRect(), called = title.textContent;
-  close(); clear(); query = ''; document.body.classList.remove('asks'); raised = null; arrived = performance.now();
+  close(); clear(); query = ''; document.body.classList.remove('asks'); raised = lens = null; arrived = performance.now(); setTimeout(() => here && !here.path && lens != null && shelve(water), 700);
   here = fresh(data);
   here.order = sorted(here.things);
   floor.append(here.el);
@@ -207,6 +221,7 @@ async function visit(path, { from = null, quiet = false } = {}) {
   const down = inn ? seen.get(path) ?? 0 : 0;
   if (old) { old.el.classList.add('old'); old.el.style.transform = `translateY(${down - scrolled}px)`; }
   stage = null;
+  const change = old && !same(old.tone, here.tone), swells = from && change;
   let lifted = null;
   if (from && !from.band) { lifted = from.folder; from.folder = null; from.el.querySelector('.art').replaceChildren(); }
   call(path ? data.name : t('Your stuff'), false, !!spoken);
@@ -214,13 +229,15 @@ async function visit(path, { from = null, quiet = false } = {}) {
   arrange(here, null);
   room.scrollTop = down;
   trail(); sentence();
-  tween(500, k => { says.style.opacity = k; }, { wait: 120 });
+  says.style.opacity = 0; tween(420, k => { says.style.opacity = k; }, { wait: swells ? 330 : 120 });
   const lands = inn ? here.things.find(one => one.item.path === out) : null, center = inn ? lands?.slot ?? { x: innerWidth / 2, y: down + 300 } : mouth();
   if (lands?.band) lands.show();
 
   // The color of the room comes out of the folder you open, and goes back into the one you leave.
-  const change = old && !same(old.tone, here.tone), swell = from && change, own = c => c ?? PLAIN;
-  if (swell) flood(floor, down, { from: wide || door, wide: !!wide, small: own(worn(from.item).color), big: here.tone }).then(el => { ground(here.tone); el.remove(); });
+  const swell = swells, own = c => c ?? PLAIN;
+  const gone = () => { for (const one of old?.order ?? []) one.body.end(); old?.el.remove(); };
+  // What is behind it goes in the same moment, or you would see it once more.
+  if (swell) flood(floor, down, { from: wide || door, wide: !!wide, small: own(worn(from.item).color), big: here.tone, tint: from.band && (color => { if (from.parts) from.parts.face.style.background = color; }) }).then(el => { document.documentElement.classList.remove('fade'); ground(here.tone); gone(); el.remove(); });
   else if (lands && change) {
     const at = lands.band ? { x: 0, y: lands.slot.y - down + 13, width: innerWidth, height: here.tall - 13 } : { x: lands.slot.x, y: lands.slot.y - down, width: 128, height: 118 };
     flood(floor, down, { from: at, wide: !!lands.band, small: own(worn(lands.item).color), big: old.tone, out: true, ms: 560 }).then(el => el.remove());
@@ -263,7 +280,7 @@ async function visit(path, { from = null, quiet = false } = {}) {
         else { const art = lands.el.querySelector('.art'); art.style.visibility = 'hidden'; was.body.go({ x: lands.slot.x, y: lands.slot.y, s: 1, open: 0 }, { stiff: 170, loose: .74, then: () => { art.style.visibility = ''; was.folder.el.remove(); } }); }
       } else was.body.go({ o: 0, y: was.body.at.y - 30 }, { stiff: 260, loose: 1, then: () => was.folder.el.remove() });
     }
-    setTimeout(() => { for (const one of old.order) one.body.end(); old.el.remove(); }, 750);
+    if (!swell) setTimeout(gone, 750);
   }
   invoke('watch', { path }).catch(() => {});
   setTimeout(() => { busy = false; }, 180);
@@ -321,7 +338,7 @@ const shake = one => { one.body.v.x = 700; one.body.go({ x: one.slot.x, open: 0 
 let asked = 0, looking = false;
 async function search() {
   const words = plain(query).split(' ').filter(Boolean), fits = one => { const name = plain(one.item.name); return words.every(w => name.includes(w)); }, my = ++asked, layer = here;
-  document.body.classList.toggle('asks', !!query); raised = null;
+  document.body.classList.toggle('asks', !!query); raised = lens = null;
   call(query || (layer.path ? layer.name : t('Your stuff')), !!query);
   title.style.opacity = 1; title.style.filter = ''; looking = !!query;
   if (query && room.scrollTop) room.scrollTop = 0;
@@ -384,13 +401,14 @@ addEventListener('pointerup', e => {
 });
 floor.addEventListener('dblclick', e => { const one = e.target.closest('.thing')?.thing; if (one && !one.band && !e.target.isContentEditable && performance.now() - arrived > 450) open(one); });
 floor.addEventListener('click', e => { const one = e.target.closest('.band')?.thing; if (one && one.layer === here) open(one); });
-document.documentElement.addEventListener('pointerleave', () => raise(null));
+document.documentElement.addEventListener('pointerleave', () => through(null));
+room.addEventListener('pointermove', e => { if (here && !here.path && !query && $('look').hidden && menu.hidden) through(e.clientY < DRAWER - 26 ? null : under(e.clientY)); });
+room.addEventListener('scroll', () => document.body.classList.toggle('down', room.scrollTop > 4), { passive: true });
 
 // A folder lifts its front a little when you are over it.
 let above = null;
 function hover(e) {
   const band = e.target.closest?.('.band')?.thing ?? null;
-  if (!here.path && e.target.closest?.('#room')) raise(band);
   const one = band ? null : e.target.closest?.('.art')?.parentNode.thing ?? null;
   if (one === above) return;
   if (above?.folder) above.body.go({ open: 0 }, { stiff: 260, loose: .6 });

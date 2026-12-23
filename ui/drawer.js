@@ -17,7 +17,7 @@ export function drawn(name, where, pictures) {
   art.append(icon, text); el.append(tab, rear, sheets, face, art);
   const paper = shows => sheets.replaceChildren(...[0, 1, 2, 3].map(i => { const s = make('leaf'); if (shows[i]) s.style.backgroundImage = `url("${pictures(shows[i]).replace(/"/g, '%22')}")`; else s.classList.add('blank'); s.style.left = 6 + i * 23.5 + '%'; return s; }));
   return {
-    el, art, icon, text, paper,
+    el, art, icon, text, face, paper,
     wear({ icon: which, color }) {
       const c = color ?? PLAIN;
       tab.style.fill = rear.style.background = back(c); face.style.background = front(c); art.style.color = icon.style.fill = ink(c, true);
