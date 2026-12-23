@@ -72,6 +72,7 @@ export function dress(folder, from, was, name) {
     const up = () => { pressing = false; };
     const key = e => {
       e.stopPropagation();
+      if (e.isComposing) return;
       if (e.key === 'Escape') { e.preventDefault(); return leave(false); }
       // What you see is what you get, also when you only went over a color.
       if (e.key === 'Enter') { e.preventDefault(); if (over) look.color = over.color; return leave(true); }
@@ -81,10 +82,13 @@ export function dress(folder, from, was, name) {
     };
     // Emoji panels and dead keys don't press keys. They paste and compose.
     const paste = e => { e.preventDefault(); type(typed + e.clipboardData.getData('text')); };
-    const said = e => { if (e.data && e.inputType !== 'insertText' || EMOJI.test(e.data ?? '')) { type(typed + e.data); } catcher.value = ''; };
-    const EMOJI = /\p{Extended_Pictographic}/u, catcher = document.getElementById('catch');
+    // What the keys above don't know comes in here: letters with accents, emoji, and writing that is put together first.
+    let before = null;
+    const said = e => { if (before !== null) return type(before + catcher.value); if (e.data && (typed || e.data.trim())) type(typed + e.data); catcher.value = ''; };
+    const begins = () => { catcher.value = ''; before = typed; }, ends = () => { if (before !== null) type(before + catcher.value); before = null; catcher.value = ''; };
+    const catcher = document.getElementById('catch');
     catcher.value = ''; catcher.focus({ preventScroll: true });
-    const events = [[room, 'pointermove', move], [room, 'pointerdown', down], [window, 'pointerup', up], [window, 'keydown', key, true], [window, 'paste', paste], [catcher, 'input', said]];
+    const events = [[room, 'pointermove', move], [room, 'pointerdown', down], [window, 'pointerup', up], [window, 'keydown', key, true], [window, 'paste', paste], [catcher, 'input', said], [catcher, 'compositionstart', begins], [catcher, 'compositionend', ends]];
     for (const [who, what, go, first] of events) who.addEventListener(what, go, first);
 
     async function leave(keep) {
