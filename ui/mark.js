@@ -11,9 +11,9 @@ const SHORTEST = 2600, FALL = 620;
 
 export function stage() {
   const el = document.createElement('div'); el.id = 'fresh';
-  el.innerHTML = `<div class="rain"></div><svg class="big" viewBox="0 0 100 100"><path d="${M}"/></svg><p></p>`;
+  el.innerHTML = `<div class="rain"></div><svg class="em" viewBox="0 0 100 100"><path d="${M}"/></svg><p></p>`;
   document.body.append(el);
-  const big = el.querySelector('.big'), path = big.firstChild, says = el.querySelector('p');
+  const big = el.querySelector('.em'), path = big.firstChild, says = el.querySelector('p');
   return {
     el, rain: el.firstChild, says, path,
     tint(c) { path.style.fill = front(c); stand(el, deep(c), '--behind'); },

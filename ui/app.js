@@ -468,6 +468,11 @@ async function bring(how, paths, to, text = how === 'copy' ? 'Copied.' : 'Moved.
   if (trouble) say(t(trouble));
   return { pairs, trouble };
 }
+/** One after the other they fall in, and it closes with a little jump. */
+function fall(held, into, wait = 0) {
+  held.forEach((one, i) => one.body.go({ x: into.slot.x, y: into.slot.y + 6, s: .1, o: 0 }, { wait: wait + Math.min(i, 8) * 45, stiff: wait ? 120 : 260, loose: .95 }));
+  pause(170 + 2 * wait + Math.min(held.length, 8) * 45).then(() => { into.body.v.s = -3; into.item.full = true; into.body.go({ open: 0, s: 1 }, { stiff: 360, loose: .38 }); });
+}
 async function drop(e, { held, into, crumb }) {
   crumb?.classList.remove('over');
   for (const one of held) one.held = false;
@@ -476,9 +481,7 @@ async function drop(e, { held, into, crumb }) {
   if (!to || to === here.path) return back();
   const paths = held.map(one => one.item.path), copying = e.ctrlKey;
   if (into) {
-    // One after the other they fall in, and it closes with a little jump.
-    held.forEach((one, i) => one.body.go({ x: into.slot.x, y: into.slot.y + 6, s: .1, o: 0 }, { wait: Math.min(i, 8) * 45, stiff: 260, loose: .95 }));
-    pause(170 + Math.min(held.length, 8) * 45).then(() => { into.body.v.s = -3; into.item.full = true; into.body.go({ open: 0, s: 1 }, { stiff: 360, loose: .38 }); });
+    fall(held, into);
   } else held.forEach(one => one.body.go({ s: .1, o: 0 }, { stiff: 260, loose: 1 }));
   try {
     const [done] = await Promise.all([bring(copying ? 'copy' : 'move_to', paths, to), pause(420)]);
@@ -665,7 +668,7 @@ logo.onclick = async () => {
 // ---- your AI, tidying up in here
 const TONES = { light: 0, bright: 1, deep: 2 }, NAMES = { red: 25, orange: 50, yellow: 90, lime: 122, green: 145, mint: 165, teal: 190, sky: 225, blue: 255, indigo: 280, purple: 305, pink: 350 };
 const nearest = hue => HUES.slice(1).reduce((a, b) => Math.abs((b - hue + 540) % 360 - 180) < Math.abs((a - hue + 540) % 360 - 180) ? b : a);
-let touched = 0; for (const what of ['pointerdown', 'keydown', 'wheel']) addEventListener(what, () => { touched = performance.now(); }, true);
+let flown = [], touched = 0; for (const what of ['pointerdown', 'keydown', 'wheel']) addEventListener(what, () => { touched = performance.now(); }, true);
 /** Not while you are in the middle of something. */
 const watching = () => performance.now() - touched > 5000 && !$('fresh') && $('look').hidden && !query && !press && !document.activeElement?.isContentEditable;
 const HOW = { made: ['Your AI made {name}.'], moved: ['Your AI moved {name}.', 'Your AI moved {n} things.'], copied: ['Your AI copied {name}.', 'Your AI copied {n} things.'], renamed: ['Your AI renamed {name}.'], thrown: ['Your AI threw away {name}.', 'Your AI threw away {n} things.'], dressed: ['Your AI dressed {name}.'] };
@@ -685,10 +688,15 @@ listen('drawer', async ({ payload: p }) => {
     if (one?.folder) { one.item.look = item.look; one.folder.wear(own); one.body.at.pop = .2; one.body.v.s = -2; one.body.go({ pop: 1, s: 1 }, { stiff: 420, loose: .42 }); } else if (one) refresh();
     return;
   }
-  if (p.do === 'undone') return refresh();
+  if (p.do === 'undone') { const back = flown; flown = []; await refresh(); for (const one of back) if (here?.things.includes(one)) one.body.go({ ...one.slot, s: 1, o: 1, r: 0 }, { stiff: 200, loose: .7 }); return; }
+  const into = here?.path && here.things.find(o => o.item.path === p.at && o.folder && o.el);
+  // What it puts into a folder you can see flies in there.
+  if (p.do === 'moving') { if (into && !busy) { flown = here.things.filter(o => o.el && p.from.includes(o.item.path)); if (flown.length) { into.body.go({ open: 1.05, s: 1.1 }, { stiff: 340, loose: .42 }); fall(flown, into, 130); } } return; }
+  const back = flown; flown = [];
+  if (back.length) { await pause(620); await refresh(); for (const one of back) if (here.things.includes(one)) one.body.go({ ...one.slot, s: 1, o: 1, r: 0 }, { stiff: 200, loose: .7 }); if (into?.el) invoke('peek', { path: p.at }).then(f => { into.folder?.fill(f.full, f.pictures.map(picture)); into.folder?.draw(); }); }
   const [text, many] = HOW[p.do] ?? []; if (!text) return;
   told(t(p.n > 1 && many || text, { name: p.name, n: count(p.n) }), () => invoke('drawer_undo'));
-  if (p.at && here && p.at !== here.path && watching() && !busy) visit(p.at); else refresh();
+  if (p.at && here && !into && p.at !== here.path && watching() && !busy) visit(p.at); else if (!back.length) refresh();
 });
 
 addEventListener('keydown', e => { if ($('fresh') && !$('fresh').classList.contains('about')) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);

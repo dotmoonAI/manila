@@ -97,8 +97,10 @@ fn act(app: &AppHandle, tool: &str, a: &Value) -> Reply<String> {
         "move" | "copy" => {
             let (paths, to) = (all()?, into()?);
             let stays = tool == "copy";
-            let done = if stays { crate::copy(app.state(), paths, to.clone()) } else { crate::move_to(app.state(), paths, to.clone())? };
-            if done.pairs.is_empty() { return Err(done.trouble.unwrap_or("Nothing to do.".into())) }
+            let hint = |list: &[PathBuf]| { let _ = app.emit_to("main", "drawer", json!({ "do": "moving", "from": list, "at": to })); };
+            if !stays { hint(&paths) }
+            let done = if stays { crate::copy(app.state(), paths, to.clone()) } else { crate::move_to(app.state(), paths, to.clone()).inspect_err(|_| { let _ = app.emit_to("main", "drawer", json!({ "do": "undone" })); })? };
+            if done.pairs.is_empty() { let _ = app.emit_to("main", "drawer", json!({ "do": "undone" })); return Err(done.trouble.unwrap_or("Nothing to do.".into())) }
             did(if stays { Step::New(done.pairs.iter().map(|p| p.1.clone()).collect()) } else { Step::Moved(done.pairs.clone()) });
             tell(if stays { "copied" } else { "moved" }, done.pairs.len(), short(&done.pairs[0].1), Some(&to));
             Ok(went(&done.pairs, done.trouble))

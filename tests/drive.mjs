@@ -183,7 +183,7 @@ await step('the new one comes out of the old one', async () => {
   sell('9.9.0'); await click(await logo()); await until('it still opens', () => word('there is a newer one')); await wait(900); expected = true; await click(await word('there is a newer one'));
   await wait(2200); await picture('12-falling');
   await until('the old one closes', () => ended, 15000); page?.close(); page = null;
-  await until('the new one is there', () => inside(`return !!document.querySelector('.big')`), 15000); if (!win) await picture('13-arrives');
+  await until('the new one is there', () => inside(`return !!document.querySelector('.em')`), 15000); if (!win) await picture('13-arrives');
   await until('home', () => inside(`return !document.getElementById('fresh')&&app.here.order.length>3`), 8000); await picture('14-home'); await until('the old file is gone', () => !existsSync(exe.replace(/(\.exe)?$/, '.old')));
 });
 shop.close();
