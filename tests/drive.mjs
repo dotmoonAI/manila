@@ -73,7 +73,7 @@ const drag = async (from, to, midway) => { const a = await spot(from), b = Array
 const has = (...p) => existsSync(join(base, ...p));
 let bad = 0, worn;
 /** What it really takes: memory that is shared with other programs counts by its share. */
-const memory = () => readdirSync('/proc').filter(p => /^\d+$/.test(p)).map(p => { try { const name = readFileSync(`/proc/${p}/comm`, 'utf8').trim(), m = readFileSync(`/proc/${p}/smaps_rollup`, 'utf8'); return /manila|WebKit/i.test(name) && [name, Math.round(m.match(/^Pss:\s+(\d+)/m)[1] / 1024)]; } catch { return null; } }).filter(Boolean).map(([n, m]) => `${n} ${m} MB`).join(', ');
+const memory = () => win ? String(execFileSync('powershell', ['-NoProfile', '-Command', `$ids = @(${manila.pid}); do { $n = $ids.Count; $ids += @(Get-CimInstance Win32_Process | ? { $_.ParentProcessId -in $ids -and $_.ProcessId -notin $ids } | % { [int]$_.ProcessId }) } while ($ids.Count -gt $n); ($ids | % { $id = $_; $p = Get-CimInstance Win32_PerfFormattedData_PerfProc_Process -Filter "IDProcess=$id"; "$($p.Name) $([math]::Round($p.WorkingSetPrivate / 1MB)) MB" }) -join ', '`])).trim() : readdirSync('/proc').filter(p => /^\d+$/.test(p)).map(p => { try { const name = readFileSync(`/proc/${p}/comm`, 'utf8').trim(), m = readFileSync(`/proc/${p}/smaps_rollup`, 'utf8'); return /manila|WebKit/i.test(name) && [name, Math.round(m.match(/^Pss:\s+(\d+)/m)[1] / 1024)]; } catch { return null; } }).filter(Boolean).map(([n, m]) => `${n} ${m} MB`).join(', ');
 const check = (name, ok, more = '') => { console.log(ok ? '  ok  ' : ' BAD  ', name, ok ? '' : more); if (!ok) bad++; };
 const step = async (name, go) => { try { await go(); check(name, true); } catch (e) { check(name, false, `${e.message} | on the page: ${JSON.stringify(await names().catch(() => 0))?.slice(0, 300)} toast: ${await toast().catch(() => '')}`); await picture('bad-' + name.replace(/\W+/g, '-')).catch(() => {}); await key('Escape'); await wait(200); } };
 const is = (a, b, what = '') => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${what} ${JSON.stringify(a)?.slice(0, 200)} is not ${JSON.stringify(b)?.slice(0, 200)}`); };
@@ -84,7 +84,7 @@ await until('it opens', () => inside('return !!window.app'), 25000); console.log
 if (!win) { const id = await until('its window', () => x('search', '--onlyvisible', '--name', '^Manila$').split('\n')[0]); x('windowfocus', id); const g = x('getwindowgeometry', '--shell', id); corner = [+g.match(/X=(-?\d+)/)[1], +g.match(/Y=(-?\d+)/)[1]]; }
 await wait(700);
 
-if (!win) console.log('       memory', memory());
+console.log('       memory', memory());
 await step('your places', async () => { is(await title(), 'Your stuff'); const n = await names(); for (const w of ['Downloads', 'Documents', 'Pictures']) if (!n.includes(w)) throw new Error(JSON.stringify(n)); await picture('1-places'); });
 await step('into a folder and further', async () => { await enter('Documents'); await enter('Manila test'); const n = await names(); is(n.slice(0, 3), ['Empty', 'Lots', 'Trip']); if (n.includes('.secret')) throw new Error('hidden things show'); is(n.length, 10); });
 await step('pictures show themselves', async () => { await until('small pictures', () => inside(`const i=[...document.querySelectorAll('img.tile')];return i.length===4&&i.every(i=>i.naturalWidth>0)`)); await until('a broken one is a sheet', () => inside(`return app.here.order.find(o=>o.item.name==='broken.png').el.querySelector('.sheet')?.textContent==='png'`)); await picture('2-room'); });
@@ -108,10 +108,10 @@ await step('it keeps it when another program moves it', async () => { await wait
 await step('something new shows up by itself', async () => { writeFileSync(join(base, 'Fresh.txt'), 'x'); await spot('Fresh.txt'); rmSync(join(base, 'Fresh.txt')); await until('and leaves', async () => !(await names()).includes('Fresh.txt')); });
 await step('just type to find', async () => { await click([4, 300]); await type('treas'); await until('something deep', async () => (await names()).includes('treasure map.txt')); await picture('8-find'); await key('Escape'); await until('everything again', async () => (await names()).length >= 9); await type('cafe'); await until('without the accent', async () => is(await names(), ['Café à noite.txt']) === undefined); await key('Escape'); await wait(300); });
 await step('an empty one says so', async () => { await enter('Empty'); is((await says()).startsWith('Nothing in here yet.'), true, await says()); await wait(200); await key('BackSpace'); await until('back', async () => await title() === 'Manila test'); await calm(); });
-if (!win) console.log('       memory', memory());
+console.log('       memory', memory());
 await step('4,000 things', async () => { const from = Date.now(); await click(await spot('Lots'), { twice: true }); await until('inside', async () => await title() === 'Lots', 8000); const took = Date.now() - from, drawn = await inside(`return document.querySelectorAll('.layer:not(.old) .thing').length`); console.log(`       open after ${took} ms, ${drawn} on the page`); is(await inside(`return app.here.order.slice(0,3).map(o=>o.item.name)`), ['Note 1.txt', 'Note 2.txt', 'Note 3.txt']); if (drawn > 200) throw new Error(drawn + ' on the page'); await calm(); await inside(`document.getElementById('room').scrollTop=1e9`); await until('the last one', () => inside(`return !!app.here.order.at(-1).el`)); await picture('9-lots'); });
 await step('home by the path at the top', async () => { await wait(300); await click(await button('#crumbs', 'Your stuff')); await until('home', async () => await title() === 'Your stuff'); await calm(); await picture('10-home'); });
-await step('nothing crashed', async () => { if (ended) throw new Error('it closed'); if (!win) console.log('       memory', memory()); });
+await step('nothing crashed', async () => { if (ended) throw new Error('it closed'); console.log('       memory', memory()); });
 
 if (film) { film.stdin.write('q'); await new Promise(r => film.on('exit', r)); }
 manila.kill(); page?.close(); rmSync(win ? base : home, { recursive: true, force: true });

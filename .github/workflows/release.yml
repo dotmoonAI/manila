@@ -1,0 +1,27 @@
+# Press "Run workflow" to give everyone the newest Manila. The website's download links always point at the latest one.
+name: Release
+on: workflow_dispatch
+permissions: { contents: write, actions: read }
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env: { GH_TOKEN: "${{ github.token }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - name: The apps for Windows and Linux, as they were last built
+        run: |
+          mkdir -p ready got
+          for name in Manila-Windows Manila-Linux; do
+            run=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$name&per_page=50" --jq '[.artifacts[] | select(.workflow_run.head_branch == "main" and (.expired | not))][0].workflow_run.id')
+            gh run download "$run" -n "$name" -D "got/$name"
+          done
+          cp got/Manila-Windows/*.exe ready/Manila.exe
+          cp got/Manila-Linux/*.AppImage ready/Manila.AppImage
+          cp got/Manila-Linux/*.deb ready/Manila.deb
+      - name: Put it out
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          tag="v$version"; gh release view "$tag" > /dev/null 2>&1 && tag="$tag-$(date +%Y%m%d%H%M)"
+          gh release create "$tag" ready/* --latest --title "Manila $version" --notes "Folders that are yours."
