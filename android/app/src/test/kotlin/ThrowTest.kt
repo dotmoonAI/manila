@@ -46,9 +46,10 @@ class ThrowTest {
             const friends = new Map(), me = 'the-computer'; let line = computer($port, { me, friends }); await line.ready; console.log('sure');
             line.throw(1, [{ path: 'Pics', dir: true, look: { icon: 'heart' } }, { path: 'Pics/In', dir: true, look: { icon: 'moon' } }, { path: 'Pics/a:b.txt', bytes: Buffer.from('hello') }, { path: 'big.bin', bytes: Buffer.alloc(2000003, 5) }]);
             await wait(() => line.said.some(s => s.do === 'caught' && s.id === 1), 'caught'); console.log('caught');
-            line.throw(2, [{ path: 'half.bin', bytes: Buffer.alloc(900000, 5) }], null, false); line.say({ do: 'stop', id: 2 });
             await wait(() => line.caught.length === 2, 'two throws'); console.log(line.caught.map(c => c.list.map(e => e.path + (e.look?.icon ?? '')).sort().join() + ' ' + c.files.filter(Boolean).map(f => f.length).join()).join(' | '));
             console.log(createHash('sha256').update(line.caught[0].files[0]).digest('hex'));
+            // Only now, or the hidden folder of this one is there while the first one is being looked at.
+            line.throw(2, [{ path: 'half.bin', bytes: Buffer.alloc(900000, 5) }], null, false); line.say({ do: 'stop', id: 2 });
             line.say({ do: 'back', id: 1 }); await wait(() => line.said.some(s => s.do === 'returned'), 'returned'); line.end();
             // Next time they know each other, without anybody saying yes.
             line = computer($port, { me, friends, meet: false, yes: () => { throw new Error('asked again'); } }); await line.ready; console.log('again'); line.end();
