@@ -24,14 +24,14 @@ Everything else is what you know: drag, drop, copy, rename, find. <kbd>Ctrl</kbd
 
 Or let the AI you already use tidy up. It works right there in the window: you watch your files fly into their new folders, and you can undo all of it.
 
-It is off until you turn it on. Click the **M** at the top right, copy what it gives you, and paste it where your AI app keeps its MCP servers.
+It is off until you turn it on. Click the **M** at the top right, sign in with your DotMoon account, copy what it gives you, and paste it where your AI app keeps its MCP servers.
 
 | Your AI can | It can't |
 | :-- | :-- |
 | look into your own folders | touch hidden files, or anything outside your folders |
 | make, move, copy, rename and dress | delete for good. What it throws away waits in the recycle bin |
 
-Manilla sends your files nowhere. The AI you connect sees the folders and files it opens, so what happens with those is up to that AI's own rules.
+Everything else works without an account. Manilla sends your files nowhere. The AI you connect sees the folders and files it opens, so what happens with those is up to that AI's own rules.
 
 <br>
 

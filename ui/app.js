@@ -659,7 +659,8 @@ logo.onclick = async () => {
     // The word brings the new one. When that went wrong, you still get to everything else in here.
     if (!newest || failed) {
       const on = !!start.settings.drawer, config = on && await invoke('drawer', { on: true });
-      const how = await about(logo, { version: start.version, open: on, config }, {
+      const how = await about(logo, { version: start.version, open: on, config, who: start.account }, {
+        enter: async provider => start.account = await invoke('sign_in', { provider }), stay: () => invoke('sign_in_stop'), exit: () => { start.account = null; start.settings.drawer = false; return invoke('sign_out'); },
         look: () => seek(true).then(() => newest), copy: text => navigator.clipboard.writeText(text).catch(() => { const box = document.createElement('textarea'); box.value = text; document.body.append(box); box.select(); document.execCommand('copy'); box.remove(); }),
         turn: async open => { const config = await invoke('drawer', { on: open }); start.settings.drawer = open; return config; },
       });
@@ -670,6 +671,9 @@ logo.onclick = async () => {
     await invoke('reopen');
   } catch (why) { failed = true; say(t(String(why))); } finally { logo.classList.remove('busy'); }
 };
+// The account from last time no longer counts, so your AI is out too.
+listen('account', () => { start.account = null; start.settings.drawer = false; });
+
 // ---- your AI, tidying up in here
 const TONES = { light: 0, bright: 1, deep: 2 }, NAMES = { red: 25, orange: 50, yellow: 90, lime: 122, green: 145, mint: 165, teal: 190, sky: 225, blue: 255, indigo: 280, purple: 305, pink: 350 };
 const nearest = hue => HUES.slice(1).reduce((a, b) => Math.abs((b - hue + 540) % 360 - 180) < Math.abs((a - hue + 540) % 360 - 180) ? b : a);

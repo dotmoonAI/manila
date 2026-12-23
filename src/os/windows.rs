@@ -1,7 +1,7 @@
 use std::{fs, io, os::windows::{ffi::{OsStrExt, OsStringExt}, fs::MetadataExt}, path::{Path, PathBuf}, time::UNIX_EPOCH};
 use tauri::{AppHandle, WebviewWindow};
 use windows::{core::{w, HSTRING, PCWSTR}, Win32::{
-    Foundation::*, Globalization::GetUserDefaultUILanguage, Storage::FileSystem::*,
+    Foundation::*, Globalization::GetUserDefaultUILanguage, Security::Cryptography::*, Storage::FileSystem::*,
     System::{Com::*, DataExchange::*, Memory::*, Ole::{CF_HDROP, DROPEFFECT, DROPEFFECT_COPY, DROPEFFECT_LINK, DROPEFFECT_MOVE}, WindowsProgramming::WritePrivateProfileStringW},
     UI::{Shell::*, WindowsAndMessaging::SW_SHOWNORMAL},
 }};
@@ -56,6 +56,24 @@ pub fn drives(portuguese: bool) -> Vec<(String, PathBuf, bool)> {
         let disk = if portuguese { "Disco" } else { "Disk" };
         Some((if label.is_empty() { format!("{disk} {letter}") } else { format!("{label} {letter}") }, path.into(), kind == 2))
     }).collect()
+}
+
+pub fn browse(link: &str) -> Result<(), String> {
+    let went = unsafe { ShellExecuteW(None, w!("open"), &HSTRING::from(link), None, None, SW_SHOWNORMAL) };
+    if went.0 as usize > 32 { Ok(()) } else { Err("That didn’t work.".into()) }
+}
+/// Locked by Windows, so that only this account on this computer can open it.
+pub fn seal(data: &[u8]) -> Option<Vec<u8>> { locked(data, true) }
+pub fn unseal(data: &[u8]) -> Option<Vec<u8>> { locked(data, false) }
+fn locked(data: &[u8], seal: bool) -> Option<Vec<u8>> {
+    let from = CRYPT_INTEGER_BLOB { cbData: data.len() as u32, pbData: data.as_ptr() as *mut u8 };
+    let mut to = CRYPT_INTEGER_BLOB::default();
+    unsafe {
+        if seal { CryptProtectData(&from, None, None, None, None, CRYPTPROTECT_UI_FORBIDDEN, &mut to).ok()? } else { CryptUnprotectData(&from, None, None, None, None, CRYPTPROTECT_UI_FORBIDDEN, &mut to).ok()? }
+        let out = std::slice::from_raw_parts(to.pbData, to.cbData as usize).to_vec();
+        LocalFree(Some(HLOCAL(to.pbData as *mut _)));
+        Some(out)
+    }
 }
 
 pub fn open(path: &Path) -> Result<(), String> {

@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="{{lang}}" class="{{state}}">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>{{title}} · Manilla</title>
+<style>
+@font-face { font-family: Hanken; font-weight: 100 900; src: url(data:font/woff2;base64,{{font}}) format('woff2'); }
+* { box-sizing: border-box; margin: 0; }
+html { color-scheme: dark; background: #000; height: 100%; }
+body { height: 100%; overflow: hidden; color: #fff; font: 600 clamp(52px, 10.5vw, 168px)/.95 Hanken, system-ui, sans-serif; letter-spacing: -.05em; padding: 11vh 6vw; }
+h1 { font: inherit; } p { font-size: clamp(18px, 1.9vw, 30px); letter-spacing: -.02em; line-height: 1.3; color: #a0a0a0; margin-top: 1em; }
+h1, p { animation: say .7s .5s cubic-bezier(.2, .8, .2, 1) both; } p { animation-delay: .65s; }
+i { position: fixed; left: 0; right: 0; height: 60vh; border-radius: 28px 28px 0 0; background: oklch(.73 .165 var(--h)); animation: shoot 1s cubic-bezier(.2, 1.12, .4, 1) both; }
+i::before { content: ''; position: absolute; left: var(--x); bottom: calc(100% - 1px); width: 15vw; height: 26px; border-radius: 16px 16px 0 0; background: inherit; }
+i:nth-of-type(1) { --h: 143; --x: 60vw; top: 58vh; } i:nth-of-type(2) { --h: 300; --x: 44vw; top: 68vh; animation-delay: .07s; } i:nth-of-type(3) { --h: 75; --x: 28vw; top: 78vh; animation-delay: .14s; } i:nth-of-type(4) { --h: 28; --x: 70vw; top: 88vh; animation-delay: .21s; }
+.out i { background: #5c5c5c; } .out i:nth-of-type(2) { background: #4a4a4a; } .out i:nth-of-type(3) { background: #383838; } .out i:nth-of-type(4) { background: #282828; }
+@keyframes say { from { opacity: 0; transform: translateY(.25em); } } @keyframes shoot { from { transform: translateX(-115vw) rotate(-5deg); } }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+</style>
+<h1>{{title}}</h1><p>{{text}}</p><i></i><i></i><i></i><i></i>
+<script>history.replaceState(null, '', '/');</script>
+</html>

@@ -45,6 +45,10 @@ pub fn open(path: &Path) -> Result<(), String> {
     std::thread::spawn(move || child.wait());
     Ok(())
 }
+pub fn browse(link: &str) -> Result<(), String> { open(Path::new(link)) }
+/// A file that only this account can read, the way ssh keeps its keys.
+pub fn seal(data: &[u8]) -> Option<Vec<u8>> { Some(data.to_vec()) }
+pub fn unseal(data: &[u8]) -> Option<Vec<u8>> { Some(data.to_vec()) }
 
 /// The desktop knows a folder's icon by where the folder is, so a moved one has to be told again.
 pub const FORGETS: bool = true;

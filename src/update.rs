@@ -5,7 +5,7 @@ use sha2::{Digest, Sha256};
 use std::{path::{Path, PathBuf}, time::Duration};
 
 const FROM: &str = "https://github.com/dotmoonAI/manila/releases/latest/download";
-const OFFLINE: &str = "No internet.";
+pub const OFFLINE: &str = "No internet.";
 /// Far more than Manilla will ever be. Whatever is bigger isn't Manilla.
 const MOST: usize = 200 << 20;
 

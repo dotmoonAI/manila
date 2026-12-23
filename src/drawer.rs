@@ -6,7 +6,7 @@ use serde_json::{json, Value};
 use std::{collections::HashMap, fs, io::{BufRead, BufReader, Read, Write}, net::{TcpListener, TcpStream}, path::{Component, Path, PathBuf}, sync::{atomic::{AtomicBool, AtomicU64, Ordering::SeqCst}, mpsc, Mutex}, time::{Duration, Instant, SystemTime}};
 use tauri::{AppHandle, Emitter, Manager, State};
 
-const CLOSED: &str = "Open Drawer is off. Ask the person to open Manilla, click the M at the top right, and say that their AI can open their folders.";
+const CLOSED: &str = "Open Drawer is off. Ask the person to open Manilla, click the M at the top right, sign in, and say that their AI can open their folders.";
 const MOST: u64 = 1 << 20;
 
 /// What it can take back, the newest last.
@@ -227,11 +227,20 @@ pub fn drawn(state: State<App>, id: u64, value: Value) { if let Some(tell) = sta
 #[tauri::command(async)]
 pub fn drawer_undo(app: AppHandle) -> Reply<()> { let state = app.state::<App>(); let _turn = state.drawer.turn.lock().unwrap(); undo(&app).map(|_| ()) }
 
+pub fn close(app: &AppHandle) {
+    let state = app.state::<App>();
+    state.drawer.on.store(false, SeqCst);
+    let _ = fs::remove_file(state.data.join(NOTE));
+    if state.settings.lock().unwrap()["drawer"] == true { crate::set(app.state(), "drawer".into(), false.into()) }
+}
 /// Opens or closes it, and says what your AI app needs to know.
 #[tauri::command(async)]
 pub fn drawer(app: AppHandle, on: bool) -> Reply<String> {
-    crate::set(app.state(), "drawer".into(), on.into());
-    if on { listen(&app)? } else { let state = app.state::<App>(); state.drawer.on.store(false, SeqCst); let _ = fs::remove_file(state.data.join(NOTE)); }
+    if on {
+        if app.state::<App>().account.name().is_none() { return Err("Sign in first.".into()) }
+        crate::set(app.state(), "drawer".into(), true.into());
+        listen(&app)?
+    } else { close(&app) }
     let me = std::env::current_exe().map_err(words2)?;
     serde_json::to_string_pretty(&json!({ "mcpServers": { "manilla": { "command": me, "args": ["--mcp"] } } })).map_err(words2)
 }

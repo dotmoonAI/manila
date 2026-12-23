@@ -82,7 +82,14 @@ const step = async (name, go) => { try { await go(); check(name, true); } catch 
 const is = (a, b, what = '') => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${what} ${JSON.stringify(a)?.slice(0, 200)} is not ${JSON.stringify(b)?.slice(0, 200)}`); };
 
 // Its own copy, because it will put a new version in its place.
-const place = mkdtempSync(join(tmpdir(), 'manilla-app-')), exe = join(place, win ? 'Manilla.exe' : 'Manilla'), UPDATES = 53999; copyFileSync(app, exe); env.MANILLA_UPDATES = `http://127.0.0.1:${UPDATES}`; let expected = false;
+const place = mkdtempSync(join(tmpdir(), 'manilla-app-')), exe = join(place, win ? 'Manilla.exe' : 'Manilla'), UPDATES = 53999, SERVER = 53998, VERSION = readFileSync('Cargo.toml', 'utf8').match(/^version = "(.*)"/m)[1]; copyFileSync(app, exe); env.MANILLA_UPDATES = `http://127.0.0.1:${UPDATES}`; env.MANILLA_SERVER = `http://127.0.0.1:${SERVER}`; let expected = false;
+// Signs in somebody called Sam, but only who can show that they are the one who asked.
+let asks = '', left = 0; createServer((ask, answer) => {
+  const url = new URL(ask.url, 'http://x'), json = (what, status = 200) => { answer.writeHead(status, { 'content-type': 'application/json' }); answer.end(JSON.stringify(what)); };
+  if (url.pathname === '/auth/v1/authorize') { asks = url.searchParams.get('code_challenge'); answer.writeHead(302, { location: url.searchParams.get('redirect_to') + '?code=abc' }); return answer.end(); }
+  if (url.pathname === '/auth/v1/logout') { left++; return json({}); }
+  let body = ''; ask.on('data', d => body += d).on('end', () => { const { auth_code, code_verifier, refresh_token } = JSON.parse(body || '{}'); json({ access_token: 'a', refresh_token: 'r', user: { email: 'sam@example.com', user_metadata: { full_name: 'Sam Moon' } } }, refresh_token === 'r' || auth_code === 'abc' && createHash('sha256').update(code_verifier).digest('base64url') === asks ? 200 : 400); });
+}).listen(SERVER, '127.0.0.1').unref();
 const begun = Date.now(), manilla = spawn(exe, [], { stdio: 'inherit', env }); let ended = false; manilla.on('exit', () => { ended = true; });
 const film = !win && process.env.FILM && spawn('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'x11grab', '-framerate', '30', '-video_size', '1280x800', '-i', process.env.DISPLAY, '-c:v', 'libx264', '-qp', '16', '-preset', 'ultrafast', process.env.FILM], { stdio: ['pipe', 'inherit', 'inherit'] });
 await until('it opens', () => inside('return !!window.app'), 25000); console.log('       open after', Date.now() - begun, 'ms');
@@ -150,8 +157,9 @@ await step('the drawer is closed until you open it', async () => {
   const hello = await rpc('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '1' } }); is([hello.result.protocolVersion, hello.result.serverInfo.name], ['2025-06-18', 'manilla']);
   ai.stdin.write('{"jsonrpc":"2.0","method":"notifications/initialized"}\n'); is((await rpc('tools/list')).result.tools.length, 10, 'tools');
   const no = await use('look'); is([no.bad, no.text.startsWith('Open Drawer is off')], [true, true], no.text);
-  await click(await mark()); await until('the sentence', async () => (await said()).includes('can’t open your folders')); await wait(1100); await picture('15-closed');
-  await click(await word('can’t')); await until('it can', async () => (await said()).includes('Your AI can open') && (await said()).includes('Copy this')); await wait(1100); await picture('16-open');
+  is(await inside("return window.__TAURI__.core.invoke('drawer',{on:true}).then(()=>'open',String)"), 'Sign in first.');
+  await click(await mark()); await until('the sentence', async () => (await said()).includes('Sign in and Moonwalk can open your folders')); await wait(1100); await picture('15-closed');
+  await click(await word('Sign in')); await click(await until('Google', () => word('Google'))); await until('it can', async () => (await said()).includes('Your AI can open') && (await said()).includes('Copy this')); await wait(1100); await picture('16-open');
   await key('Escape'); await until('it is gone', () => inside("return !document.getElementById('fresh')"));
 });
 await step('it looks, makes, moves and dresses', async () => {
@@ -168,7 +176,12 @@ await step('it can’t go anywhere else', async () => {
   const out = win ? 'C:\\Windows' : '/etc'; for (const path of [out, join(base, '.secret'), base + '/../../.config', 'Home/' + (win ? 'AppData' : '.config')]) for (const [name, args] of [['look', { path }], ['read', { path }], ['throw_away', { paths: [path] }], ['move', { paths: [path], to: base }], ['make_folder', { path: path + '/x' }]]) { const { bad, text } = await use(name, args); if (!bad) throw new Error(name + ' worked in ' + path + ': ' + text); }
   is((await use('throw_away', { paths: [docs] })).bad, true, 'Documents itself'); is(existsSync(docs), true);
 });
-await step('closed again, it stays out', async () => { await inside("await window.__TAURI__.core.invoke('drawer',{on:false})"); is((await use('look')).bad, true); ai.stdin.end(); await until('it goes', () => ai.exitCode === 0); });
+await step('closed again, it stays out', async () => {
+  await click(await mark()); await click(await until('can', () => word('can'))); await until('it can’t', async () => (await said()).includes('Your AI can’t open')); is((await use('look')).bad, true); await click(await word('can’t')); await until('it can', async () => (await said()).includes('Your AI can open')); await works('look');
+});
+await step('and without you too', async () => {
+  is((await said()).includes('You’re in as Sam.'), true, await said()); await click(await word('Sign out')); await until('out', async () => (await said()).includes('Sign in and Moonwalk')); is((await use('look')).bad, true); is(await inside("return window.__TAURI__.core.invoke('drawer',{on:true}).then(()=>'open',String)"), 'Sign in first.'); await until('the server knows', () => left === 1); await key('Escape'); await until('it is gone', () => inside("return !document.getElementById('fresh')")); ai.stdin.end(); await until('it goes', () => ai.exitCode === 0);
+});
 await inside("app.visit('')"); await wait(900);
 // ---- a new version
 const fresh = readFileSync(exe), file = win ? 'Manilla.exe' : 'Manilla';
@@ -177,7 +190,7 @@ let list = {}; const shop = createServer((ask, answer) => {
   answer.writeHead(200, { 'content-length': fresh.length }); let sent = 0; const more = () => { if (sent >= fresh.length) return answer.end(); answer.write(fresh.subarray(sent, sent += Math.ceil(fresh.length / 12))); setTimeout(more, 60); }; more();
 }).listen(UPDATES);
 const sell = (version, sha256 = createHash('sha256').update(fresh).digest('hex')) => { list = { [win ? 'windows' : 'linux']: { version, file, sha256 } }; }, logo = () => inside(`const r=document.querySelector('#mark svg').getBoundingClientRect();return[r.x+r.width/2,r.y+r.height/2]`);
-await step('it is the newest, and says so', async () => { sell('0.0.9'); await click(await logo()); await until('it says so', async () => (await said()).includes('This is 0.1.0, the newest.')); await key('Escape'); await until('it is gone', () => inside("return !document.getElementById('fresh')")); });
+await step('it is the newest, and says so', async () => { sell('0.0.9'); await click(await logo()); await until('it says so', async () => (await said()).includes(`This is ${VERSION}, the newest.`)); await key('Escape'); await until('it is gone', () => inside("return !document.getElementById('fresh')")); });
 await step('a broken one is left alone', async () => { sell('9.9.0', '00'); await click(await logo()); await until('it knows', () => word('there is a newer one')); await wait(900); await click(await word('there is a newer one')); await until('it says so', async () => (await toast()).startsWith('That arrived broken'), 12000); is(readFileSync(exe).length, fresh.length, 'the app itself'); is(await inside(`return document.getElementById('mark').textContent`), 'New Manilla', 'the button'); await picture('11-new'); });
 await step('the new one comes out of the old one', async () => {
   sell('9.9.0'); await click(await logo()); await until('it still opens', () => word('there is a newer one')); await wait(900); expected = true; await click(await word('there is a newer one'));
