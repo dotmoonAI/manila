@@ -24,6 +24,9 @@ const svg = tag => document.createElementNS('http://www.w3.org/2000/svg', tag);
 const make = (tag, at, inner) => { const el = svg(tag); for (const k in at) el.setAttribute(k, at[k]); if (inner) el.innerHTML = inner; return el; };
 let ids = 0;
 
+/** The pictures that can really be drawn, once they can be. Before that there is only paper, so nothing blinks. */
+export const ready = async all => (await Promise.all(all.map(async src => { const img = new Image(); img.src = src; try { await img.decode(); return src; } catch { return null; } }))).filter(Boolean);
+
 export class Folder {
   /** `look` is { icon, color }. `full` says whether there is paper in it, `shows` are pictures to print on the paper. */
   constructor(look = {}, { full = true, shows = [] } = {}) {
@@ -34,12 +37,15 @@ export class Folder {
     this.badge = make('g', {});
     this.el.append(this.behind, ...this.papers, this.face, this.badge);
     this.open = 0; this.pop = 1;
-    this.fill(full, shows);
+    this.print(full, []); if (shows.length) this.fill(full, shows);
     this.wear(look);
     this.draw();
   }
   fill(full, shows = []) {
-    this.full = full;
+    this.full = full; const mine = this.shows = shows;
+    if (shows.length) { this.papers.forEach(g => { g.style.display = full ? '' : 'none'; }); ready(shows).then(all => { if (this.shows === mine) this.print(full, all); }); } else this.print(full, shows);
+  }
+  print(full, shows) {
     this.papers.forEach((g, i) => {
       const show = shows[2 - i];
       g.innerHTML = show ? `<clipPath id="p${++ids}"><rect x="14" y="17" width="92" height="66" rx="5"/></clipPath><g clip-path="url(#p${ids})"><rect x="14" y="17" width="92" height="66" fill="#ddd"/><image href="${show.replace(/"/g, '&quot;')}" x="14" y="17" width="92" height="66" preserveAspectRatio="xMidYMid slice"/></g>` : `<rect x="14" y="17" width="92" height="66" rx="5" fill="${['#c4c4c4', '#e2e2e2', '#fff'][i]}"/>`;

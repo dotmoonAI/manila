@@ -6,7 +6,7 @@ import { t } from './words.js';
 
 const BITS = ['sparkle', 'heart', 'star', 'music-notes', 'umbrella', 'airplane-tilt', 'cat', 'camera'];
 
-/** `now` is { version, open, who }. An AI needs you signed in: `enter(provider)` does that in the browser and gives back your name, `stay()` stops waiting for it, `exit()` signs you out. `turn(on)` opens or closes the drawer and gives back what an AI app needs. `look()` finds a newer version. Ends with 'update' when you want that one. */
+/** `now` is { version, open, who, alone }. `alone` is a phone, where no AI comes in. An AI needs you signed in: `enter(provider)` does that in the browser and gives back your name, `stay()` stops waiting for it, `exit()` signs you out. `turn(on)` opens or closes the drawer and gives back what an AI app needs. `look()` finds a newer version. Ends with 'update' when you want that one. */
 export function about(button, now, { turn, look, copy, enter, stay, exit }) {
   return new Promise(done => {
     const at = stage(), from = spotOf(button), says = at.says, rising = new Folder({ icon: BITS[0], color: color(HUES[14], 1) }, { full: false });
@@ -19,16 +19,17 @@ export function about(button, now, { turn, look, copy, enter, stay, exit }) {
     const write = () => {
       const rows = [
         newer ? line(t('This is {v}, and {new}.'), { v: now.version, new: pick(t('there is a newer one'), () => leave('update')) }) : line(newer === null ? t('This is {v}.') : t('This is {v}, the newest.'), { v: now.version }),
-        who == null ? door === 'browser' ? line(t('Go on in your browser.')) : door ? line(t('Sign in with {google} or {github}.'), { google: pick('Google', () => go('google')), github: pick('GitHub', () => go('github')) }) : line(t('{enter} and Moonwalk can open your folders.'), { enter: pick(t('Sign in'), () => { door = 'which'; trouble = ''; write(); }) })
+        now.alone ? '' : who == null ? door === 'browser' ? line(t('Go on in your browser.')) : door ? line(t('Sign in with {google} or {github}.'), { google: pick('Google', () => go('google')), github: pick('GitHub', () => go('github')) }) : line(t('{enter} and Moonwalk can open your folders.'), { enter: pick(t('Sign in'), () => { door = 'which'; trouble = ''; write(); }) })
         : line(open ? t('Your AI {can} open your folders.') : t('Your AI {cannot} open your folders.'), { can: pick(t('can'), flip), cannot: pick(t('can’t'), flip) }),
       ];
       const small = document.createElement('small');
       if (trouble) small.textContent = t(trouble);
+      else if (now.alone) small.textContent = t('Your files stay on your phone.');
       else if (who == null) small.append(door === 'browser' ? line(t('Nothing there? {again}'), { again: pick(t('Try again.'), () => { door = 'which'; stay(); write(); }) }) : t(door ? 'It’s your DotMoon account, the same one as in Moonwalk. Everything else in here works without it.' : 'Or the AI you already use. It tidies up in here while you watch, and you can undo all of it.'));
       else if (open) small.append(line(copied ? t('{copied} Now paste it where your AI app keeps its MCP servers.') : t('{copy} and paste it where your AI app keeps its MCP servers.'), { copy: pick(t('Copy this'), take), copied: pick(t('Copied.'), take) }));
       else small.textContent = t('When it can, it tidies up in here while you watch, and you can undo all of it.');
       says.replaceChildren(...rows, small);
-      if (who != null) { const you = document.createElement('small'); you.append(line(who ? t('You’re in as {who}. {exit}') : t('You’re in. {exit}'), { who, exit: pick(t('Sign out'), out) })); says.append(you); }
+      if (who != null && !now.alone) { const you = document.createElement('small'); you.append(line(who ? t('You’re in as {who}. {exit}') : t('You’re in. {exit}'), { who, exit: pick(t('Sign out'), out) })); says.append(you); }
     };
     const take = async () => { await copy(config); copied = true; at.squash = -.1; write(); };
     /** The browser does the signing in. Once you are back, your AI can come in. */

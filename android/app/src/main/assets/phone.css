@@ -1,0 +1,34 @@
+/* The same page, on a phone. */
+.phone { --pad: 24px; touch-action: manipulation; }
+.phone body { font-size: 17px; }
+.phone header { height: calc(var(--top) + 64px); padding-top: var(--top); }
+.phone #frame [data-win] { display: none; }
+.phone #frame button { width: 48px; height: 48px; } .phone #frame #mark { min-width: 48px; } .phone #frame #mark svg { width: 25px; height: 21px; }
+.phone #frame #find svg { width: 24px; height: 24px; stroke-width: 2; }
+.phone #crumbs { font-size: 18px; } .phone #crumbs button { padding: 12px 0; }
+.phone .home header { height: calc(var(--top) + 70px); }
+.phone #room { bottom: var(--kb, 0px); scrollbar-width: none; }
+.phone #floor { touch-action: pan-y; } .phone .home:not(.asks) #floor { touch-action: none; }
+.phone #says { font-size: 23px; line-height: 1.3; white-space: normal; right: var(--pad); text-wrap: pretty; } .phone #says button { padding: 5px 0; margin: -5px 0; }
+.phone .name small { font-size: 14px; }
+.phone .band .art { gap: 20px; } .phone .band .icon { max-width: 64px; max-height: 64px; } .phone .band .name, .phone .on.band .name { font-size: min(calc(var(--high) * .62), 68px); }
+.phone #toast { bottom: calc(var(--low) + 22px); height: 58px; font-size: 19px; padding: 0 28px; max-width: calc(100vw - 40px); } .phone #toast button { padding: 14px 6px; margin: 0 -6px; }
+#seek { position: fixed; left: 0; top: 40%; width: 2px; height: 20px; opacity: 0; border: 0; padding: 0; font-size: 18px; }
+
+/* What is in your hand: a sentence with words you can press. */
+#hand { position: fixed; z-index: 35; left: 12px; right: 12px; bottom: calc(var(--low) + 12px); background: #fff; color: #000; border-radius: 34px; padding: 22px 26px 24px; font-size: 31px; letter-spacing: -.045em; line-height: 1.32; transition: transform .5s cubic-bezier(.2, 1.25, .4, 1), opacity .2s; }
+#hand:not(.on) { transform: translateY(calc(100% + var(--low) + 30px)); opacity: 0; pointer-events: none; transition: transform .3s cubic-bezier(.5, 0, .8, .4), opacity .2s .1s; }
+#hand span { color: #8a8a8a; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+#hand button { padding: 5px 0; margin-right: .62em; } #hand button:active { opacity: .45; } #hand button:last-child { margin-right: 0; }
+
+/* Making it yours */
+.phone #look { touch-action: none; transition: --room .22s, transform .28s cubic-bezier(.2, .9, .3, 1); transform: translateY(calc(var(--kb, 0px) * -.5)); }
+.phone #word { font-size: 46px; top: 56%; } .phone #icons { top: 66%; height: 62px; } .phone #icons button { width: 60px; height: 60px; border-radius: 19px; } .phone #icons svg { width: 34px; height: 34px; } .phone #wave { height: 24vh; }
+
+.phone #fresh.about p { font-size: 38px; } .phone #fresh.about small { font-size: 20px; }
+
+/* The first time: it can only show your files when Android lets it. */
+#door { position: fixed; inset: 0; z-index: 70; background: #000; overflow: hidden; transition: opacity .35s; } #door.gone { opacity: 0; pointer-events: none; }
+#door h1 { position: absolute; left: var(--pad); right: var(--pad); top: calc(var(--top) + 9vh); font-size: 74px; font-weight: 600; letter-spacing: -.06em; line-height: .96; text-wrap: balance; }
+#door p { position: absolute; left: var(--pad); right: 60px; top: calc(var(--top) + 9vh + 250px); font-size: 23px; line-height: 1.3; letter-spacing: -.025em; color: #a0a0a0; text-wrap: pretty; } 
+#door .band { position: absolute; width: 100%; } #door .band .name { font-size: 62px; }

@@ -11,12 +11,12 @@ const bars = HUES.map((hue, i) => { const el = document.createElement('div'); fo
 /** Shows `folder` big, starting from the rectangle `from`. Gives back the new look, or nothing when you changed your mind. */
 export function dress(folder, from, was, name) {
   return new Promise(done => {
-    const H = innerHeight, W = innerWidth, size = Math.min(H * .5, W * .46, 560), look = { ...was };
+    const H = innerHeight, W = innerWidth, phone = !!window.PHONE, size = Math.min(H * .5, W * (phone ? .62 : .46), 560), look = { ...was };
     let typed = '', found = [], pick = -1, over = null, near = -9, pressing = false, leaving = false, blinkAt = 0;
     room.hidden = false;
     folder.el.classList.add('big');
     room.append(folder.el);
-    const middle = { x: W / 2, y: H * .37 }, unit = size / 128;
+    const middle = { x: W / 2, y: H * (phone ? .33 : .37) }, unit = size / 128;
     const body = new Body({ x: from.x + from.width / 2, y: from.y + from.height / 2, s: from.width / size, tilt: 0, open: folder.open, pop: 1 }, a => {
       folder.el.style.cssText = `width:${size}px;height:${size * 118 / 128}px;transform:translate(${a.x - size / 2}px,${a.y - size * 59 / 128}px) scale(${a.s}) rotate(${a.tilt}deg)`;
       folder.draw(a.open, a.pop);
@@ -66,6 +66,8 @@ export function dress(folder, from, was, name) {
       const hit = at(e);
       if (hit) { pressing = true; look.color = hit.color; body.v.s = -2.2; body.go({ s: 1 }, { stiff: 380, loose: .4 }); return; }
       if (e.target.closest('button')) return;
+      // On a phone the keyboard comes when you touch the words.
+      if (phone && e.target.closest('#word')) { setTimeout(() => { catcher.focus({ preventScroll: true }); window.__TAURI__.core.invoke('keyboard'); }); return; }
       // A click on the folder, or next to it, means it is good like this.
       leave(true);
     };
@@ -73,6 +75,7 @@ export function dress(folder, from, was, name) {
     const key = e => {
       e.stopPropagation();
       if (e.isComposing) return;
+      if (phone && e.key !== 'Escape' && e.key !== 'Enter') return;
       if (e.key === 'Escape') { e.preventDefault(); return leave(false); }
       // What you see is what you get, also when you only went over a color.
       if (e.key === 'Enter') { e.preventDefault(); if (over) look.color = over.color; return leave(true); }
@@ -84,16 +87,16 @@ export function dress(folder, from, was, name) {
     const paste = e => { e.preventDefault(); type(typed + e.clipboardData.getData('text')); };
     // What the keys above don't know comes in here: letters with accents, emoji, and writing that is put together first.
     let before = null;
-    const said = e => { if (before !== null) return type(before + catcher.value); if (e.data && (typed || e.data.trim())) type(typed + e.data); catcher.value = ''; };
-    const begins = () => { catcher.value = ''; before = typed; }, ends = () => { if (before !== null) type(before + catcher.value); before = null; catcher.value = ''; };
+    const said = e => { if (phone) return type(catcher.value); if (before !== null) return type(before + catcher.value); if (e.data && (typed || e.data.trim())) type(typed + e.data); catcher.value = ''; };
+    const begins = () => { if (phone) return; catcher.value = ''; before = typed; }, ends = () => { if (phone) return; if (before !== null) type(before + catcher.value); before = null; catcher.value = ''; };
     const catcher = document.getElementById('catch');
-    catcher.value = ''; catcher.focus({ preventScroll: true });
+    catcher.value = ''; if (!phone) catcher.focus({ preventScroll: true });
     const events = [[room, 'pointermove', move], [room, 'pointerdown', down], [window, 'pointerup', up], [window, 'keydown', key, true], [window, 'paste', paste], [catcher, 'input', said], [catcher, 'compositionstart', begins], [catcher, 'compositionend', ends]];
     for (const [who, what, go, first] of events) who.addEventListener(what, go, first);
 
     async function leave(keep) {
       if (leaving) return;
-      leaving = true;
+      leaving = true; if (phone) catcher.blur();
       for (const [who, what, go, first] of events) who.removeEventListener(what, go, first);
       wear(keep ? look : was, !keep);
       tween(360, k => { room.style.setProperty('--on', 1 - k); });

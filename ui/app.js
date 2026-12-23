@@ -12,7 +12,9 @@ import { count, speak, t } from './words.js';
 
 const { invoke, convertFileSrc } = window.__TAURI__.core, { listen } = window.__TAURI__.event;
 const $ = id => document.getElementById(id), room = $('room'), floor = $('floor'), title = $('title'), says = $('says'), hero = $('hero'), crumbs = $('crumbs'), menu = $('menu'), toast = $('toast');
-const PICTURES = new Set('png jpg jpeg gif webp bmp ico tif tiff'.split(' '));
+// On a phone the same page is touched instead of clicked. `hand` is what knows how.
+const phone = window.PHONE, SAFE = phone?.top ?? 0, LOW = phone?.low ?? 0; let hand = null;
+const PICTURES = new Set((phone ? 'png jpg jpeg gif webp bmp heic heif avif' : 'png jpg jpeg gif webp bmp ico tif tiff').split(' '));
 const start = await invoke('start');
 speak(start.portuguese);
 let sort = start.settings.sort || 'folders', here = null, query = '', chosen = new Set(), anchor = null, board = { cut: false, paths: [] }, busy = false;
@@ -69,8 +71,9 @@ class Band extends Thing {
     const { item, layer } = this, i = layer.things.indexOf(this);
     this.parts = drawn(item.name, .52 + i * .37 % .46, picture);
     this.el = this.parts.el; this.el.thing = this;
-    this.wear(); this.parts.paper([]);
-    if (item.full !== false) invoke('peek', { path: item.path }).then(p => { item.full = p.full; this.parts?.paper(p.pictures); }, () => {});
+    this.wear();
+    // Not while they are still flying in: then all of the computer's time is for the animation.
+    if (item.full !== false) pause(this.flying ? 1500 : 0).then(() => this.parts && invoke('peek', { path: item.path })).then(p => { if (!p) return; item.full = p.full; this.parts?.paper(p.pictures); }, () => {});
     // They stand in front of each other in their own order.
     layer.el.insertBefore(this.el, layer.things.slice(i + 1).find(o => o.el)?.el ?? null);
     this.size(); this.draw(this.body.at);
@@ -84,7 +87,7 @@ class Band extends Thing {
   get front() { const r = this.parts.art.getBoundingClientRect(); return { x: 0, y: r.y, width: innerWidth, height: r.height }; }
 }
 let raised = null, lens = null;
-const inDrawer = () => here.order.filter(one => one.band && !one.gone), DRAWER = 96;
+const inDrawer = () => here.order.filter(one => one.band && !one.gone), DRAWER = 96 + SAFE;
 const water = { stiff: 210, loose: 1 };
 /** Your hand moves through the drawer: what is under it opens, and the ones beside it already a bit. `at` counts in folders, and nothing is open without it. */
 function through(at) {
@@ -98,7 +101,7 @@ const raise = one => through(one ? inDrawer().indexOf(one) : null);
 const under = y => clamp((y + room.scrollTop - DRAWER) / here.tall - .5, 0, inDrawer().length - 1);
 function shelve(go = { stiff: 190, loose: .78 }) {
   const layer = here, bands = inDrawer(), n = Math.max(1, bands.length), top = query ? HEAD.top + HEAD.high + 104 : DRAWER;
-  layer.columns = 1; layer.tall = query ? 104 : Math.max(62, (innerHeight - top) / n);
+  layer.columns = 1; layer.tall = query ? 104 : Math.max(62, (innerHeight - LOW - top) / n);
   const up = lens != null && !query, drop = layer.drop = clamp(layer.tall * .95, 70, 120), least = up ? layer.tall - drop / Math.max(2, n - 1) : layer.tall;
   let y = top;
   bands.forEach((one, i) => {
@@ -112,7 +115,7 @@ function shelve(go = { stiff: 190, loose: .78 }) {
 
 // ---- where everything goes
 const W = () => floor.clientWidth, pad = () => parseFloat(getComputedStyle(says).left);
-const HEAD = { top: 86 };
+const HEAD = { top: 86 + SAFE };
 function shape(layer) {
   const w = W() - 2 * pad();
   layer.columns = Math.max(1, Math.floor((w + 16) / 156)); layer.wide = (w + 16) / layer.columns; layer.tall = 182;
@@ -183,6 +186,7 @@ function call(text, asking = false, flies = false) {
   big();
 }
 function sentence() {
+  const own = !query && hand?.says(); if (own) return says.replaceChildren(...own);
   const n = here.shown, word = (text, go) => { const b = document.createElement('button'); b.textContent = text; b.onclick = go; b.tabIndex = -1; return b; }, parts = [];
   if (query) parts.push(t(n === 0 && looking ? 'Looking for “{q}”…' : n === 0 ? 'Nothing for “{q}”.' : n === 1 ? 'One for “{q}”.' : '{n} for “{q}”.', { n: count(n), q: query }));
   else if (!here.path) return says.replaceChildren();
@@ -215,7 +219,7 @@ async function visit(path, { from = null, quiet = false } = {}) {
   if (here) seen.set(here.path, room.scrollTop);
   const old = here, was = stage, scrolled = room.scrollTop, out = old && old.path !== path && old.path.startsWith(path) ? old.parts[old.parts.findIndex(p => p.path === path) + 1]?.path : null, inn = out != null;
   const door = from?.art, wide = from?.band && from.front, spoken = from?.band && from.parts.text.getBoundingClientRect(), mouthWas = old && mouth(), leaving = title.getBoundingClientRect(), called = title.textContent;
-  close(); clear(); query = ''; document.body.classList.remove('asks'); raised = lens = null; arrived = performance.now(); setTimeout(() => here && !here.path && lens != null && shelve(water), 700);
+  close(); clear(); query = ''; hand?.show(); document.body.classList.remove('asks'); raised = lens = null; arrived = performance.now(); setTimeout(() => here && !here.path && lens != null && shelve(water), 700);
   here = fresh(data);
   here.order = sorted(here.things);
   floor.append(here.el);
@@ -376,7 +380,7 @@ let lassos = 0;
 /** The box lets go softly, unless you are already drawing the next one. */
 function unlasso() { if (lasso.hidden) return; const n = ++lassos; tween(190, k => { if (n === lassos) lasso.style.opacity = 1 - k; }).then(() => { if (n === lassos) lasso.hidden = true; }); }
 floor.addEventListener('pointerdown', e => {
-  if (e.button || e.target.isContentEditable || e.target.closest('button, #hero')) return;
+  if (phone || e.button || e.target.isContentEditable || e.target.closest('button, #hero')) return;
   close(); room.focus({ preventScroll: true });
   const one = e.target.closest('.art *, .name') && e.target.closest('.thing')?.thing, more = e.ctrlKey || e.metaKey;
   if (one?.band) return;
@@ -388,6 +392,7 @@ floor.addEventListener('pointerdown', e => {
   } else if (!more) clear();
 });
 addEventListener('pointermove', e => {
+  if (phone) return;
   if (!press) return hover(e);
   const dx = e.clientX - press.x, dy = e.clientY - press.y;
   if (!press.moving && Math.hypot(dx, dy) < 6) return;
@@ -401,15 +406,16 @@ addEventListener('pointermove', e => {
   if (e.clientY > innerHeight - 40) room.scrollTop += 14; else if (e.clientY < 60) room.scrollTop -= 14;
 });
 addEventListener('pointerup', e => {
+  if (phone) return;
   const was = press; press = null; unlasso();
   if (!was) return;
   if (was.moving && was.held) return drop(e, was);
   if (was.one && !was.moving && !was.more && !e.shiftKey && chosen.size > 1) only(was.one);
 });
-floor.addEventListener('dblclick', e => { const one = e.target.closest('.thing')?.thing; if (one && !one.band && !e.target.isContentEditable && performance.now() - arrived > 450) open(one); });
+floor.addEventListener('dblclick', e => { if (phone) return; const one = e.target.closest('.thing')?.thing; if (one && !one.band && !e.target.isContentEditable && performance.now() - arrived > 450) open(one); });
 floor.addEventListener('click', e => { const one = e.target.closest('.band')?.thing; if (one && one.layer === here) open(one); });
-document.documentElement.addEventListener('pointerleave', () => through(null));
-room.addEventListener('pointermove', e => { if (here && !here.path && !query && $('look').hidden && menu.hidden) through(e.clientY < DRAWER - 26 ? null : under(e.clientY)); });
+document.documentElement.addEventListener('pointerleave', () => phone || through(null));
+room.addEventListener('pointermove', e => { if (!phone && here && !here.path && !query && $('look').hidden && menu.hidden) through(e.clientY < DRAWER - 26 ? null : under(e.clientY)); });
 room.addEventListener('scroll', () => document.body.classList.toggle('down', room.scrollTop > 4), { passive: true });
 
 // A folder lifts its front a little when you are over it.
@@ -425,7 +431,7 @@ function hover(e) {
 
 // ---- carrying things into a folder
 let swing = 0;
-function pick() { swing = 0; if (press.one.folder) press.icon = paint(worn(press.one.item), 112); press.held = visible().filter(one => chosen.has(one)); for (const one of press.held) { one.held = true; one.show(); one.el.classList.add('held'); } }
+function pick() { swing = 0; if (press.one.folder && !phone) press.icon = paint(worn(press.one.item), 112); press.held = visible().filter(one => chosen.has(one)); for (const one of press.held) { one.held = true; one.show(); one.el.classList.add('held'); } }
 function carry(e) {
   if (e.clientX < 0 || e.clientY < 0 || e.clientX >= innerWidth || e.clientY >= innerHeight) return away();
   press.held.forEach((one, i) => { const n = Math.min(i, 5); one.body.go({ x: e.clientX - 64 + n * 7, y: e.clientY + room.scrollTop - 74 - n * 6, s: .72, o: i > 5 ? 0 : 1, r: swing + n * 3 }, { stiff: 520 - n * 60, loose: .62 }); });
@@ -527,7 +533,7 @@ function keep(thing, look) {
   // The system gets a picture of it too, so it looks the same everywhere else.
   wear(thing, look);
 }
-const wear = async (item, look = worn(item), bare = !look.icon && !look.color) => { try { await invoke('wear', { path: item.path, look: item.look ?? {}, png: bare ? null : await paint(look) }); } catch { /* It still wears it in here. */ } };
+const wear = async (item, look = worn(item), bare = !look.icon && !look.color) => { try { await invoke('wear', { path: item.path, look: item.look ?? {}, png: bare || phone ? null : await paint(look) }); } catch { /* It still wears it in here. */ } };
 /** What goes to the desktop looks there like it looks here, also when nobody chose anything for it. */
 async function settle(known, pairs) { for (const [from, to] of pairs) { const item = known.find(i => i.path === from); if (item?.dir) await wear({ ...item, path: to, name: to.split(/[\\/]/).pop() }, undefined, false); } }
 const familiar = () => [...here.things.map(one => one.item), ...board.items ?? []];
@@ -613,7 +619,7 @@ function offer(e, one) {
 }
 addEventListener('contextmenu', e => {
   e.preventDefault();
-  if (!$('look').hidden) return;
+  if (phone || !$('look').hidden) return;
   if (e.target.closest('#hero')) return void dressHero();
   const one = e.target.closest('.thing')?.thing;
   if (one && !chosen.has(one)) only(one); else if (!one) clear();
@@ -659,13 +665,15 @@ logo.onclick = async () => {
     // The word brings the new one. When that went wrong, you still get to everything else in here.
     if (!newest || failed) {
       const on = !!start.settings.drawer, config = on && await invoke('drawer', { on: true });
-      const how = await about(logo, { version: start.version, open: on, config, who: start.account }, {
+      const how = await about(logo, { version: start.version, open: on, config, who: start.account, alone: !!phone }, {
         enter: async provider => start.account = await invoke('sign_in', { provider }), stay: () => invoke('sign_in_stop'), exit: () => { start.account = null; start.settings.drawer = false; return invoke('sign_out'); },
         look: () => seek(true).then(() => newest), copy: text => navigator.clipboard.writeText(text).catch(() => { const box = document.createElement('textarea'); box.value = text; document.body.append(box); box.select(); document.execCommand('copy'); box.remove(); }),
         turn: async open => { const config = await invoke('drawer', { on: open }); start.settings.drawer = open; return config; },
       });
       if (how !== 'update') return;
     }
+    // Android brings it itself.
+    if (phone) return await invoke('renew');
     let hear; const stop = listen('far', ({ payload }) => hear?.(payload));
     try { await swallow(logo, t('Bringing {v}.', { v: newest }), tell => { hear = tell; return invoke('renew'); }); } finally { (await stop)(); }
     await invoke('reopen');
@@ -712,6 +720,10 @@ addEventListener('keydown', e => { if ($('fresh') && !$('fresh').classList.conta
 addEventListener('focus', () => seek());
 
 await document.fonts.load('600 40px Hanken');
+if (phone) {
+  const touch = await import('./touch.js'); await touch.letIn(start.allowed);
+  hand = touch.hand({ floor, room, chosen, choose, clear, visible, say, told, through, under, open, yours, rename, hold, bring, bin, pick, carry, drop, visit, refresh, search, up, empty() { board = { cut: false, paths: [] }; for (const one of here.things) one.el?.classList.remove('cut'); }, get here() { return here; }, get arrived() { return arrived; }, get query() { return query; }, set query(text) { query = text; }, get press() { return press; }, set press(one) { press = one; } });
+}
 await visit(start.open ?? '', { quiet: true });
 if (start.updated) await arrive(logo, t('This is {v}.', { v: start.version }), () => invoke('shown')); else invoke('shown');
 setTimeout(seek, 3000);

@@ -18,6 +18,8 @@ const PT = {
   'There is already one with that name.': 'Já existe uma com esse nome.', 'That name doesn’t work.': 'Esse nome não dá.', 'You’re not allowed in there.': 'Você não pode entrar aí.', 'It’s gone.': 'Não está mais lá.', 'That didn’t work.': 'Não deu certo.', 'Copying…': 'Copiando…', 'Moving…': 'Movendo…', 'The disk is full.': 'O disco está cheio.', 'That one stays where it is.': 'Essa fica onde está.', 'It can’t go inside itself.': 'Ela não cabe dentro dela mesma.',
 };
 let pt = false;
+/** Words that only a phone needs. */
+export const more = words => Object.assign(PT, words);
 export const speak = yes => { pt = yes; document.documentElement.lang = yes ? 'pt-BR' : 'en'; };
 export const t = (text, values = {}) => (pt && PT[text] || text).replace(/\{(\w+)\}/g, (whole, k) => values[k] ?? whole);
 export const count = n => new Intl.NumberFormat(pt ? 'pt-BR' : 'en').format(n);

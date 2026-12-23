@@ -1,0 +1,43 @@
+package com.dotmoon.manilla
+
+import android.app.Activity
+import android.os.Build
+import android.os.Bundle
+import android.view.WindowInsets
+import android.view.WindowManager
+import android.view.inputmethod.InputMethodManager
+import android.window.OnBackInvokedDispatcher
+import org.json.JSONObject
+
+/** Manilla's window: one page, from edge to edge. */
+class MainActivity : Activity() {
+    private var page: Page? = null
+
+    override fun onCreate(state: Bundle?) {
+        super.onCreate(state)
+        window.setDecorFitsSystemWindows(false)
+        window.attributes = window.attributes.apply { layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS }
+        if (Build.VERSION.SDK_INT >= 33) onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT) { tell("back") }
+        again()
+    }
+    fun again() {
+        page?.destroy()
+        val metrics = windowManager.currentWindowMetrics
+        val insets = metrics.windowInsets.getInsetsIgnoringVisibility(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+        // Three folders fit beside each other when the page is a bit wider than the phone.
+        val real = metrics.bounds.width() / resources.displayMetrics.density
+        val wide = maxOf(500, real.toInt())
+        val point = metrics.bounds.width() / wide.toFloat()
+        page = Page(this, wide, real, JSONObject().put("top", insets.top / point).put("low", insets.bottom / point)).also { page ->
+            // The page makes room for the keyboard itself.
+            page.setOnApplyWindowInsetsListener { _, insets -> page.tell("covered", insets.getInsets(WindowInsets.Type.ime()).bottom / point); WindowInsets.CONSUMED }
+            setContentView(page)
+        }
+    }
+    @android.annotation.SuppressLint("GestureBackNavigation") @Deprecated("Android 12 and older still ask it this way") override fun onBackPressed() = tell("back")
+    override fun onResume() { super.onResume(); page?.onResume(); tell("allowed", Manilla.allowed) }
+    override fun onPause() { page?.onPause(); super.onPause() }
+    override fun onDestroy() { page?.destroy(); page = null; super.onDestroy() }
+    fun tell(event: String, value: Any? = null) { page?.tell(event, value) }
+    fun keyboard() { val page = page ?: return; page.requestFocus(); getSystemService(InputMethodManager::class.java).showSoftInput(page, 0) }
+}

@@ -1,6 +1,6 @@
 // The first page is a drawer: your folders stand behind each other, as wide as the window.
 import { clamp, mix } from './spring.js';
-import { back, front, ink, PLAIN } from './folder.js';
+import { back, front, ink, PLAIN, ready } from './folder.js';
 import { inside } from './icons.js';
 
 const svg = (box, inner, name) => { const el = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); el.setAttribute('viewBox', box); el.setAttribute('class', name); el.innerHTML = inner; return el; };
@@ -15,7 +15,10 @@ export function drawn(name, where, pictures) {
   tab.style.left = `calc(${where * 100}% - ${where * 210}px)`;
   text.textContent = name;
   art.append(icon, text); el.append(tab, rear, sheets, face, art);
-  const paper = shows => sheets.replaceChildren(...[0, 1, 2, 3].map(i => { const s = make('leaf'); if (shows[i]) s.style.backgroundImage = `url("${pictures(shows[i]).replace(/"/g, '%22')}")`; else s.classList.add('blank'); s.style.left = 6 + i * 23.5 + '%'; return s; }));
+  // The same four papers stay in there. A picture fades in on its own paper, once it is really there.
+  const leaves = [0, 1, 2, 3].map(i => { const s = make('leaf'); s.style.left = 6 + i * 23.5 + '%'; s.append(make('shot')); return s; }); sheets.append(...leaves);
+  let now = 0;
+  const paper = async shows => { const my = ++now, all = await ready(shows.slice(0, 4).map(pictures)); if (my === now) leaves.forEach((s, i) => { if (all[i]) s.firstChild.style.backgroundImage = `url("${all[i].replace(/"/g, '%22')}")`; s.classList.toggle('shows', !!all[i]); }); };
   return {
     el, art, icon, text, face, paper,
     wear({ icon: which, color }) {
@@ -31,7 +34,7 @@ export function drawn(name, where, pictures) {
       const o = clamp(open, -.2, 1.3), down = LIP + o * deep;
       face.style.transform = `translateY(${down}px)`; art.style.transform = `translate(${on}px,${down + lift}px)`;
       sheets.style.visibility = o > .01 ? '' : 'hidden';
-      if (o > .01) [...sheets.children].forEach((s, i) => { s.style.transform = `translateY(${mix(44, 11 + (i * 7) % 12, o)}px) rotate(${[-2.4, 1.6, -1.1, 2.6][i] * o}deg)`; });
+      if (o > .01) leaves.forEach((s, i) => { s.style.transform = `translateY(${mix(44, 11 + (i * 7) % 12, o)}px) rotate(${[-2.4, 1.6, -1.1, 2.6][i] * o}deg)`; });
     },
   };
 }
