@@ -2,6 +2,7 @@
 import { execFileSync, spawn } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { crc32, deflateSync } from 'node:zlib';
+import { computer } from '../../tests/other.mjs';
 const adb = (...a) => execFileSync('adb', a, { maxBuffer: 1 << 26, timeout: 60_000 }), sh = line => String(adb('shell', line)).trim(), wait = ms => new Promise(r => setTimeout(r, ms));
 const APP = 'com.dotmoon.manilla', HOME = '/sdcard', T = HOME + '/Documents';
 mkdirSync('pictures', { recursive: true });
@@ -93,6 +94,22 @@ try {
   await step('a picture opens in another app', async () => { await wait(500); await tap(await spot('Dawn.png')); await until('something else is in front', () => !/manilla/.test(front())); await wait(2500); picture('opened'); sh(`am start -n ${APP}/.MainActivity`); await until('Manilla again', () => /manilla/.test(front())); });
   await step('sharing', async () => { await wait(800); await hold(await spot('Dawn.png')); await press('Share'); await until('Android’s share sheet', () => /chooser|resolver/i.test(front())); await wait(1000); picture('share'); back(); await until('Manilla again', () => /manilla/.test(front())); });
   await step('the M', async () => { await wait(600); await tap(await word('mark')); await until('which version', () => inside(`return /This is \\d/.test(document.querySelector('#fresh p')?.textContent)`)); await wait(1000); picture('about'); back(); await until('gone', () => inside(`return !document.getElementById('fresh')`)); });
+  // A computer that finds this phone. It comes through the cable here, because an emulator has no Wi-Fi of its own.
+  const friends = new Map(), me = 'a computer', call = how => { adb('forward', 'tcp:47653', 'tcp:47653'); return computer(47653, { me, friends, ...how }); }, meets = () => inside(`return document.getElementById('meet')?.dataset.at`), near = () => inside('return app.toss.near'), inMeet = text => until(text, () => inside(`const b = [...document.querySelectorAll('#meet button, #fresh button')].find(b => b.textContent === ${JSON.stringify(text)}); if (!b) return null; const r = b.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]`)); let line;
+  await step('nobody comes in before you want it', async () => { const one = call(); await one.ready.then(() => { throw new Error('it let somebody in'); }, () => {}); });
+  await step('they get to know each other', async () => {
+    await wait(500); await tap(await word('mark')); await wait(900); await tap(await inMeet('throw')); await until('it looks for one', async () => await meets() === 'look'); await wait(900); picture('meet'); let say; line = call({ yes: () => new Promise(yes => { say = yes; }) }); line.ready.catch(() => {});
+    await until('three folders', async () => await meets() === 'see'); await wait(900); picture('three'); await tap(await inMeet('Yes')); await until('it waits', async () => await meets() === 'said'); say(true); await until('they know each other', async () => await meets() === 'near'); await wait(1400); picture('near'); back(); await until('gone', async () => !await meets()); is(await near(), true);
+  });
+  await step('throw a picture to the computer', async () => {
+    await wait(500); const a = await spot('Night.png'), b = await inside(`return [innerWidth * .6, PHONE.top + 50]`), at = k => px([a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k]); let moves = `input motionevent DOWN ${await px(a)}; sleep 0.7`; for (let i = 1; i <= 8; i++) moves += `; input motionevent MOVE ${await at(i / 8)}`; sh(moves); await wait(500); picture('looks-in'); sh(`input motionevent UP ${await at(1)}`); await wait(700); picture('dance');
+    await until('it is there', () => line.caught.length === 1); is(line.caught[0].files[0].equals(png(480, 320, [40, 60, 110])), true); await until('it says so', async () => (await toast()).startsWith('It’s on your computer.')); is(has(`${T}/Night.png`), true);
+  });
+  await step('the computer throws something here', async () => {
+    await wait(900); line.throw(3, [{ path: 'From my computer', dir: true, look: { icon: 'cat', color: [.73, .165, 300] } }, { path: 'From my computer/note.txt', bytes: Buffer.from('hi') }, { path: 'Big.bin', bytes: Buffer.alloc(4e6, 7) }], { wait: 300 }); await wait(1300); picture('comes');
+    await until('on the phone', () => has(`${T}/From my computer/note.txt`) && sh(`stat -c %s ${T}/Big.bin`) === '4000000'); await until('it says so', async () => (await toast()).startsWith('Caught 2 things.')); await wait(250); picture('lands'); await until('its look', () => inside(`return app.here.order.find(o => o.item.name === 'From my computer')?.item.look?.icon === 'cat'`)); await press('Undo'); await until('gone again', () => !has(`${T}/Big.bin`)); is(sh(`ls -a ${T} | grep -c '^.manilla' || true`), '0');
+  });
+  await step('away and back, it knows the computer', async () => { await wait(500); sh('input keyevent 3'); await until('the line ends', () => line.closed); sh(`am start -n ${APP}/.MainActivity`); await wait(1500); line = call({ meet: false, yes: () => { throw new Error('it asked again'); } }); await line.ready; await until('the page knows', near); line.end(); await until('it is gone', async () => !await near()); });
   await step('nothing crashed', async () => { const log = sh(`logcat -d -b crash`); if (/manilla/.test(log)) throw new Error(log.slice(0, 1500)); });
 } catch (e) { check('all of it', false, e.stack); try { picture('stopped'); } catch {} }
 camera.kill(); await wait(1500); try { adb('pull', '/sdcard/film.mp4', 'pictures/film.mp4'); } catch {}

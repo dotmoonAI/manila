@@ -4,7 +4,9 @@ import android.app.Application
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.Intent
+import android.content.IntentFilter
 import android.net.Uri
+import android.net.wifi.WifiManager
 import android.os.Environment
 import android.os.FileObserver
 import android.os.VibrationEffect
@@ -38,6 +40,16 @@ object Manilla {
     private val looks by lazy { Looks(File(app.filesDir, "looks.json")) }
     private val bin by lazy { Bin(File(app.filesDir, "bin.json"), { app.externalMediaDirs.filterNotNull().map { File(it, "bin") } }) }
     private val asked = AtomicInteger()
+    private var front: MainActivity? = null
+    private val throwing by lazy { Throw(File(app.filesDir, "throw"), { File(Environment.getExternalStorageDirectory(), "Download") }, looks::get, looks::set, bin::take) { said -> scope.launch { front?.tell("throw", said) } } }
+    // Android keeps what is said to everybody in the network away from apps that don't ask for it.
+    private val ear by lazy { app.getSystemService(WifiManager::class.java).createMulticastLock("throw").apply { setReferenceCounted(false) } }
+    /** Your computer only finds this phone while you look at Manilla. Something that is still on its way gets there. */
+    fun seen(window: MainActivity?) {
+        if (window != null) { front = window; val was = hidden; scope.launch(Dispatchers.IO) { was?.cancelAndJoin(); if (allowed) { ear.acquire(); throwing.open(); window.tellSoon("throw", throwing.state().put("do", "line")) } } }
+        else hidden = scope.launch(Dispatchers.IO) { while (throwing.busy) delay(400); throwing.shut(); ear.release() }
+    }
+    private var hidden: Job? = null
     private var watcher: FileObserver? = null
     val portuguese get() = Locale.getDefault().language == "pt"
     val allowed get() = Environment.isExternalStorageManager()
@@ -121,7 +133,15 @@ object Manilla {
             "bin_back" -> bin.putBack(a.getJSONArray("paths").files()).size
             "bin_erase" -> bin.erase(a.getJSONArray("paths").files())
             "wear" -> looks.set(a.getString("path"), a.getJSONObject("look"))
-            "watch" -> watch(window, a.getString("path"))
+            "watch" -> { throwing.here = a.getString("path"); watch(window, a.getString("path")) }
+            "throw_state" -> throwing.state()
+            "throw_meet" -> throwing.meet(a.getBoolean("on"))
+            "throw_same" -> throwing.same(a.getBoolean("yes"))
+            "throw_to" -> throwing.throwTo(a.getJSONArray("paths").files(), a.opt("spot"))
+            "throw_back" -> throwing.back(a.getLong("id"))
+            "throw_forget" -> throwing.forget()
+            "throw_where" -> JSONObject().putOpt("at", throwing.address()).put("cable", app.registerReceiver(null, IntentFilter("android.hardware.usb.action.USB_STATE"))?.getBooleanExtra("connected", false) == true)
+            "tether" -> withContext(Dispatchers.Main) { try { window.startActivity(Intent("android.settings.TETHER_SETTINGS")) } catch (_: Exception) { go(window, Intent(Settings.ACTION_WIRELESS_SETTINGS)) } }
             "newest" -> newest()
             // Android puts it in place itself, after asking you.
             "renew" -> go(window, Intent(Intent.ACTION_VIEW, Uri.parse("$RELEASES/Manilla.apk")))

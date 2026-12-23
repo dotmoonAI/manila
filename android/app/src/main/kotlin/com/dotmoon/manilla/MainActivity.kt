@@ -37,9 +37,10 @@ class MainActivity : Activity() {
         }
     }
     @android.annotation.SuppressLint("GestureBackNavigation") @Deprecated("Android 12 and older still ask it this way") override fun onBackPressed() = tell("back")
-    override fun onResume() { super.onResume(); page?.onResume(); tell("allowed", Manilla.allowed) }
-    override fun onPause() { page?.onPause(); super.onPause() }
+    override fun onResume() { super.onResume(); page?.onResume(); tell("allowed", Manilla.allowed); Manilla.seen(this) }
+    override fun onPause() { Manilla.seen(null); page?.onPause(); super.onPause() }
     override fun onDestroy() { page?.destroy(); page = null; super.onDestroy() }
+    fun tellSoon(event: String, value: Any?) = runOnUiThread { tell(event, value) }
     fun tell(event: String, value: Any? = null) { page?.tell(event, value) }
     /** Dark or light, for the clock at the top and the buttons at the bottom. */
     fun letters(dark: Boolean, low: Boolean) { window.insetsController?.setSystemBarsAppearance((if (dark) APPEARANCE_LIGHT_STATUS_BARS else 0) or (if (low) APPEARANCE_LIGHT_NAVIGATION_BARS else 0), APPEARANCE_LIGHT_STATUS_BARS or APPEARANCE_LIGHT_NAVIGATION_BARS) }

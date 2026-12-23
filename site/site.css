@@ -37,6 +37,10 @@ h1 { position: absolute; inset: 0; font-weight: 600; letter-spacing: -.05em; lin
 .paper { border-radius: 14px; background: #fff; color: #000; font-weight: 700; letter-spacing: -.05em; display: flex; align-items: flex-end; padding: .28em .34em; line-height: 1; } .disc { border-radius: 50%; background: radial-gradient(circle, #1b1b1b 0 5%, #fff 5.5% 17%, #1b1b1b 17.5% 40%, #2a2a2a 40.5% 42%, #1b1b1b 42.5% 58%, #2a2a2a 58.5% 60%, #1b1b1b 60.5%); } 
 .under { position: absolute; left: var(--pad); right: var(--pad); bottom: clamp(26px, 5svh, 54px); font-weight: 600; font-size: clamp(20px, 1.8vw, 30px); letter-spacing: -.02em; text-align: center; }
 
+#toss { position: absolute; inset: 0; } #toss > * { position: absolute; left: 0; top: 0; will-change: transform; } .dev { background: #fff; } .dev i { position: absolute; background: #000; } .dev svg { position: absolute; fill: #fff; }
+.desk { width: 100em; height: 62em; border-radius: 5em; } .desk i { inset: 2.6em; border-radius: 2.8em; } .desk svg { left: 32em; top: 61.500em; width: 36em; } .mobile { width: 100em; height: 204em; border-radius: 21em; } .mobile i { inset: 6em; border-radius: 15.500em; } .mobile::after { content: ''; position: absolute; left: 38em; top: 11em; width: 24em; height: 6em; border-radius: 3em; background: #fff; }
+.toss { display: block; touch-action: none; cursor: grab; } .toss:active { cursor: grabbing; } .toss .folder { width: 100%; height: 100%; pointer-events: none; } .toss img { display: block; width: 100%; height: 76%; margin-top: 14%; object-fit: cover; border-radius: 11%; pointer-events: none; }
+
 #film .hold { display: grid; place-items: center; } .screen { position: relative; width: min(100%, calc(82svh * 16 / 9)); aspect-ratio: 16/9; border-radius: clamp(16px, 2vw, 34px); overflow: hidden; background: #000; } video { display: block; width: 100%; height: 100%; }
 #play { position: absolute; inset: 0; width: 100%; display: grid; place-items: center; } #play svg { width: clamp(84px, 13vw, 210px); fill: #fff; transition: scale .35s cubic-bezier(.2, 1.6, .4, 1); } @media (hover: hover) { #play:hover svg { scale: 1.12; } :is(header, footer) a:hover { text-decoration: underline; text-underline-offset: .2em; } }
 
@@ -47,6 +51,6 @@ h1 { position: absolute; inset: 0; font-weight: 600; letter-spacing: -.05em; lin
 @media (max-width: 700px) {
   header { padding-block: 16px; } header a:nth-child(2) { display: none; } #lead { flex-direction: column; align-items: stretch; } .go { height: 58px; }
   h1 { flex-direction: column; gap: .06em; font-size: calc((100vw - 2 * var(--pad)) / 3.12); padding-bottom: 20svh; } #m { width: 1.75em; } #name { padding-right: 0; }
-  h2 { font-size: min(15.5vw, 11svh); } #icons { gap: 0; } #icons button { width: 46px; height: 46px; padding: 9px; border-radius: 14px; } .tab { left: clamp(110px, var(--tab), calc(100% - 110px)); }
+  h2 { font-size: min(15.5vw, 11svh); } #throw .under { font-size: 18px; } #icons { gap: 0; } #icons button { width: 46px; height: 46px; padding: 9px; border-radius: 14px; } .tab { left: clamp(110px, var(--tab), calc(100% - 110px)); }
 }
 @media (prefers-reduced-motion: reduce) { :root { scroll-behavior: auto; } }

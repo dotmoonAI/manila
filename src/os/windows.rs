@@ -10,6 +10,7 @@ pub fn prepare() {}
 pub fn ready(_: &WebviewWindow) {}
 fn wide(path: &Path) -> HSTRING { HSTRING::from(path.as_os_str()) }
 
+pub fn hide(path: &Path) { let _ = unsafe { SetFileAttributesW(&wide(path), FILE_ATTRIBUTE_HIDDEN) }; }
 pub fn hidden(entry: &fs::DirEntry) -> bool {
     entry.file_name().encode_wide().next() == Some('.' as u16) || entry.metadata().is_ok_and(|m| m.file_attributes() & (FILE_ATTRIBUTE_HIDDEN.0 | FILE_ATTRIBUTE_SYSTEM.0) != 0)
 }

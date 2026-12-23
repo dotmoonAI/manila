@@ -6,7 +6,7 @@ import { t } from './words.js';
 
 const BITS = ['sparkle', 'heart', 'star', 'music-notes', 'umbrella', 'airplane-tilt', 'cat', 'camera'];
 
-/** `now` is { version, open, who, alone }. `alone` is a phone, where no AI comes in. An AI needs you signed in: `enter(provider)` does that in the browser and gives back your name, `stay()` stops waiting for it, `exit()` signs you out. `turn(on)` opens or closes the drawer and gives back what an AI app needs. `look()` finds a newer version. Ends with 'update' when you want that one. */
+/** `now` is { version, open, who, alone }. `alone` is a phone, where no AI comes in. An AI needs you signed in: `enter(provider)` does that in the browser and gives back your name, `stay()` stops waiting for it, `exit()` signs you out. `turn(on)` opens or closes the drawer and gives back what an AI app needs. `look()` finds a newer version. Ends with 'update' when you want that one, and with 'throw' when you want to throw. */
 export function about(button, now, { turn, look, copy, enter, stay, exit }) {
   return new Promise(done => {
     const at = stage(), from = spotOf(button), says = at.says, rising = new Folder({ icon: BITS[0], color: color(HUES[14], 1) }, { full: false });
@@ -21,6 +21,7 @@ export function about(button, now, { turn, look, copy, enter, stay, exit }) {
         newer ? line(t('This is {v}, and {new}.'), { v: now.version, new: pick(t('there is a newer one'), () => leave('update')) }) : line(newer === null ? t('This is {v}.') : t('This is {v}, the newest.'), { v: now.version }),
         now.alone ? '' : who == null ? door === 'browser' ? line(t('Go on in your browser.')) : door ? line(t('Sign in with {google} or {github}.'), { google: pick('Google', () => go('google')), github: pick('GitHub', () => go('github')) }) : line(t('{enter} and Moonwalk can open your folders.'), { enter: pick(t('Sign in'), () => { door = 'which'; trouble = ''; write(); }) })
         : line(open ? t('Your AI {can} open your folders.') : t('Your AI {cannot} open your folders.'), { can: pick(t('can'), flip), cannot: pick(t('can’t'), flip) }),
+        line(now.alone ? t('You can {throw} things to your computer.') : t('You can {throw} things to your phone.'), { throw: pick(t('throw'), () => leave('throw')) }),
       ];
       const small = document.createElement('small');
       if (trouble) small.textContent = t(trouble);

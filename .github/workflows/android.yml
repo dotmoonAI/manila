@@ -2,7 +2,7 @@ name: Android
 on:
   push:
     branches: [main]
-    paths: ['android/**', 'ui/**', '.github/workflows/android.yml']
+    paths: ['android/**', 'ui/**', 'tests/other.mjs', '.github/workflows/android.yml']
   workflow_dispatch:
 permissions: { contents: read }
 concurrency: { group: android, cancel-in-progress: true }

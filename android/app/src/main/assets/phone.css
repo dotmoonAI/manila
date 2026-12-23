@@ -33,3 +33,4 @@
 #door h1 { margin: calc(var(--top) + 9vh) var(--pad) 26px; font-size: 74px; font-weight: 600; letter-spacing: -.06em; line-height: .96; text-wrap: balance; }
 #door p { margin: 0 60px 0 var(--pad); font-size: 23px; line-height: 1.3; letter-spacing: -.025em; color: #a0a0a0; text-wrap: pretty; } 
 #door .band { position: absolute; width: 100%; } #door .band .name { font-size: 62px; }
+.phone #meet p { font-size: 40px; top: 57%; } .phone #meet small { font-size: 20px; } .phone #meet .words { margin-top: .35em; } .phone #meet .words button { padding: 8px 14px; margin: 0; } .phone #meet small button { padding: 8px 0; }

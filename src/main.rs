@@ -4,6 +4,7 @@ mod drawer;
 mod files;
 mod looks;
 mod os;
+mod throw;
 mod thumbs;
 mod update;
 
@@ -19,7 +20,7 @@ use tauri::{http::Response, AppHandle, Emitter, Manager, State, WebviewUrl, Webv
 
 type Reply<T> = Result<T, String>;
 
-struct App { data: PathBuf, looks: Mutex<Looks>, settings: Mutex<Value>, places: Vec<Place>, watcher: Mutex<Option<notify::RecommendedWatcher>>, asked: AtomicU64, open: Mutex<Option<PathBuf>>, portuguese: bool, next: Mutex<Option<PathBuf>>, drawer: drawer::Drawer, account: account::Account }
+struct App { data: PathBuf, looks: Mutex<Looks>, settings: Mutex<Value>, places: Vec<Place>, watcher: Mutex<Option<notify::RecommendedWatcher>>, asked: AtomicU64, open: Mutex<Option<PathBuf>>, portuguese: bool, next: Mutex<Option<PathBuf>>, drawer: drawer::Drawer, account: account::Account, throw: throw::Throw }
 
 /// One of the folders everybody has. It can't be renamed or thrown away.
 struct Place { name: String, path: PathBuf, look: Look }
@@ -52,7 +53,7 @@ struct Part { name: String, path: PathBuf, #[serde(skip_serializing_if = "Option
 struct Room { path: PathBuf, name: String, look: Option<Look>, parts: Vec<Part>, items: Vec<Thing> }
 
 impl App {
-    fn bare(data: PathBuf, places: Vec<Place>) -> Self { App { looks: Mutex::new(Looks::open(data.join("looks.json"))), account: account::Account::open(&data), data, settings: Mutex::new(json!({})), places, watcher: Mutex::default(), asked: AtomicU64::new(0), open: Mutex::default(), portuguese: false, next: Mutex::default(), drawer: Default::default() } }
+    fn bare(data: PathBuf, places: Vec<Place>) -> Self { App { looks: Mutex::new(Looks::open(data.join("looks.json"))), account: account::Account::open(&data), throw: throw::Throw::open(&data), data, settings: Mutex::new(json!({})), places, watcher: Mutex::default(), asked: AtomicU64::new(0), open: Mutex::default(), portuguese: false, next: Mutex::default(), drawer: Default::default() } }
     fn desktop(&self) -> Option<&PathBuf> { self.places.iter().find(|p| p.look.icon.as_deref() == Some("desktop")).map(|p| &p.path) }
     fn place(&self, path: &Path) -> Option<&Place> { self.places.iter().find(|p| p.path == path) }
     fn thing(&self, mut item: Item, looks: &mut Looks) -> Thing {
@@ -223,6 +224,7 @@ fn pull(app: AppHandle, state: State<App>, paths: Vec<PathBuf>, png: Option<Stri
 #[tauri::command(async)]
 fn watch(app: AppHandle, state: State<App>, path: PathBuf) {
     *state.watcher.lock().unwrap() = None;
+    *state.throw.here.lock().unwrap() = path.clone();
     if path.as_os_str().is_empty() { return }
     let (tell, hear) = mpsc::channel();
     let watcher = notify::recommended_watcher(move |event: notify::Result<notify::Event>| if event.is_ok_and(|e| !e.kind.is_access()) { let _ = tell.send(()); });
@@ -330,7 +332,7 @@ fn main() {
                 if let Ok(reply) = reply { answer.respond(reply) }
             });
         })
-        .invoke_handler(tauri::generate_handler![start, set, list, peek, lines, find, open, make, rename, move_to, copy, put_back, trash, restore, hold, held, wear, pull, watch, shown, newest, renew, reopen, drawer::drawer, drawer::drawer_undo, drawer::drawn, account::sign_in, account::sign_in_stop, account::sign_out])
+        .invoke_handler(tauri::generate_handler![start, set, list, peek, lines, find, open, make, rename, move_to, copy, put_back, trash, restore, hold, held, wear, pull, watch, shown, newest, renew, reopen, drawer::drawer, drawer::drawer_undo, drawer::drawn, account::sign_in, account::sign_in_stop, account::sign_out, throw::throw_state, throw::throw_meet, throw::throw_at, throw::throw_same, throw::throw_to, throw::throw_back, throw::throw_forget])
         .setup(|app| {
             let data = app.path().app_data_dir()?;
             fs::create_dir_all(&data)?;
@@ -354,6 +356,7 @@ fn main() {
             os::ready(&window);
             if app.state::<App>().settings.lock().unwrap()["drawer"] == true { if app.state::<App>().account.name().is_some() { let _ = drawer::listen(app.handle()); } else { drawer::close(app.handle()) } }
             tauri::async_runtime::spawn(account::check(app.handle().clone()));
+            { let handle = app.handle().clone(); std::thread::spawn(move || throw::seek(handle)); }
             #[cfg(all(feature = "driven", unix))]
             { let handle = app.handle().clone(); std::thread::spawn(move || driven(handle)); }
             if let Ok(cache) = app.path().app_cache_dir() { std::thread::spawn(move || thumbs::tidy(&cache.join("small"))); }

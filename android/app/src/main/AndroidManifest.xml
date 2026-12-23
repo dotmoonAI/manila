@@ -1,12 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
-    <!-- To look for a newer version. Nothing else goes out. -->
+    <!-- To look for a newer version, and to throw things to your own computer over your Wi-Fi. Nothing else goes out. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- It is a file manager, so it needs your files. Android asks you first. -->
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" tools:ignore="ScopedStorage" />
     <!-- So that opening an app you downloaded works. Android asks you first here too. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- So that your computer can ask whether this phone is here. -->
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
 
     <application
         android:name=".ManillaApp"

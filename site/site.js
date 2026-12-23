@@ -3,6 +3,7 @@ import { Body, clamp, each, mix, pause, still, tween } from './spring.js';
 import { back, color, Folder, front, HUES, ink } from './folder.js';
 import { deep, stand } from './flood.js';
 import { ICONS, learn } from './icons.js';
+import { along, back as over } from './port.js';
 
 const OUT = true, WINDOWS = 'https://github.com/dotmoonAI/manila/releases/latest/download/Manilla.exe';
 const PT = {
@@ -10,6 +11,7 @@ const PT = {
   'Give it a face.': 'Dê uma cara pra ela.', 'Type what it’s for.': 'Escreva para que ela serve.', 'beach|music|travel|games|cat|love': 'praia|música|viagem|jogos|gato|amor',
   'Nothing like that': 'Nada assim', 'Drag. Drop. Done.': 'Arrastou. Soltou. Pronto.', 'Put the photos in.': 'Coloque as fotos.', '{n} to go.': 'Faltam {n}.', 'One to go.': 'Falta uma.', 'Moved.': 'Movido.', 'Undo': 'Desfazer', 'Photo': 'Foto',
   'Or let your AI tidy up.': 'Ou deixe a sua IA arrumar.', 'You watch. You can undo all of it.': 'Você só assiste. E dá para desfazer tudo.',
+  'Throw it over.': 'Joga pra lá.', 'To your phone and back, with no server. Coming with Android.': 'Pro celular e de volta, sem servidor. Chega com o Android.', 'Throw {what}': 'Jogar {what}', 'Songs': 'Músicas', 'Trip': 'Viagem', 'Work': 'Trabalho', 'Raspberries': 'Framboesas',
   'Play the film': 'Ver o vídeo', 'Out very soon. Android is next.': 'Sai muito em breve. Depois vem o Android.', 'Android is next.': 'Depois vem o Android.',
   'Free. Your files stay on your computer. If you let your AI in, it sees the folders and files it opens.': 'Grátis. Seus arquivos ficam no seu computador. Se você deixar sua IA entrar, ela vê as pastas e os arquivos que abrir.',
 };
@@ -192,6 +194,52 @@ function tidy(step) {
   }
   stacks.forEach((s, g) => { const born = seg(q, .01 + g * .29, .055 + g * .29), face = seg(q, .05 + g * .29, .095 + g * .29), on = face > 0; if (on !== s.on) { s.on = on; s.at.wear(on ? { icon: s.icon, color: hue(s.h) } : {}); } s.at.put(s.at.x, s.at.y, s.at.size, mix(0, 1, spring(born, 7, .5) / spring(1, 7, .5))); s.at.draw(clamp(opens[g] * 1.3), on ? spring(face, 7, .45) : 0); });
 }
+
+// ---- throw it over: it comes to the middle, dances, and wanders through the air to the other one
+const thrown = part('throw'), toss = $('#toss'), devs = all('.dev', toss).map(el => { const dev = { el, x: 0, y: 0, slots: [] }; dev.body = new Body({ x: 0, y: 0, s: 1 }, a => { el.style.transform = `translate(${dev.x + a.x}px,${dev.y + a.y}px) translate(-50%,-50%) scale(${a.s})`; }); return dev; });
+const GO = { gather: 420, dance: 760, fly: 980 };
+const balls = [['Songs', 350, 'music-notes'], ['Trip', 143, 'airplane-tilt'], ['Raspberries'], ['Work', 70, 'star']].map(([what, h, icon], i) => {
+  const el = document.createElement('button'), f = icon && new Folder({ color: hue(h), icon }), one = { el, f, i, side: 0, busy: false }; el.type = 'button'; el.className = 'toss'; el.ariaLabel = t('Throw {what}').replace('{what}', t(what)); if (f) el.append(f.el); else el.innerHTML = '<img src="/manilla/pictures/raspberries.webp" alt="" loading="lazy">'; toss.append(el);
+  one.draw = (x, y, s, r = 0, flip = 1) => { el.style.transform = `translate(${x}px,${y}px) translate(-50%,-50%) rotate(${r}deg) scale(${s * flip},${s})`; }; one.body = new Body({ x: 0, y: 0, s: 1, r: 0 }, a => { if (!one.busy) one.draw(a.x, a.y, a.s, a.r); }); return one;
+});
+let taken = false;
+sizes.push(() => {
+  const phone = W < 700, [desk, mobile] = devs, dw = phone ? Math.min(W * .82, H * .42) : Math.min(W * .5, H * .78), mw = phone ? Math.min(W * .33, H * .15) : Math.min(W * .17, H * .285), size = dw * .195;
+  Object.assign(desk, phone ? { x: W / 2, y: H * .34 } : { x: W * .36, y: H * .545 }); Object.assign(mobile, phone ? { x: W / 2, y: H * .695 } : { x: W * .8, y: H * .575 }); desk.el.style.fontSize = dw / 100 + 'px'; mobile.el.style.fontSize = mw / 100 + 'px'; toss.size = size;
+  desk.slots = balls.map((_, i) => ({ x: desk.x + (i - 1.5) * dw * .228, y: desk.y, s: 1 })); mobile.slots = balls.map((_, i) => ({ x: mobile.x + (i % 2 - .5) * mw * .43, y: mobile.y + (Math.floor(i / 2) - .5) * mw * .46, s: mw * .4 / size })); for (const d of devs) d.body.put(d.body.at);
+  for (const o of balls) { o.el.style.width = size + 'px'; o.el.style.height = size * 118 / 128 + 'px'; if (!o.busy && !o.held) o.body.put({ ...devs[o.side].slots[o.i], r: 0 }); }
+});
+const bump = (dev, x, y) => { dev.body.v.x += x; dev.body.v.y += y; dev.body.go({ x: 0, y: 0, s: 1 }, { stiff: 210, loose: .42 }); };
+function fling(o, [vx, vy] = [0, 0]) {
+  if (o.busy) return; const a = devs[o.side], b = devs[o.side = 1 - o.side]; if (still.matches) return o.body.put({ ...b.slots[o.i], r: 0 });
+  o.busy = true; o.el.style.zIndex = 6; const from = { ...o.body.at }, big = Math.min(1.6, H * .3 / toss.size); let start, left = false;
+  return new Promise(done => each(ms => {
+    start ??= ms; const time = ms - start, end = b.slots[o.i], g = clamp(time / GO.gather), k = over(g), d = clamp((time - GO.gather) / GO.dance), l = clamp((time - GO.gather - GO.dance) / GO.fly), drift = time * Math.exp(-time / 95), hop = Math.sin(clamp(d / .72) * Math.PI) * toss.size * .42;
+    const flip = d > 0 && d < 1 ? Math.max(.05, Math.abs(Math.cos(ease(clamp((d - .1) / .66)) * Math.PI * 2))) : 1, squash = 1 + Math.sin(clamp((d - .74) / .26) * Math.PI) * .1, cx = a.x, cy = a.y;
+    // It swings back first, and then goes over in a wide bow.
+    const dx = end.x - cx, dy = end.y - cy, up = Math.abs(dx) > Math.abs(dy) ? Math.sign(dx) : 1, nx = dy * up, ny = -dx * up, at = (q, n) => [cx + dx * q + nx * n, cy + dy * q + ny * n], path = [at(0, 0), at(-.13, -.08), at(.06, .16), at(.46, .33), at(.85, .2), at(1, 0)], u = ease(l) * .35 + l ** 1.35 * .65, [px, py] = along(path, u), [qx, qy] = along(path, Math.min(1, u + .012));
+    const lean = clamp((qx - px) * 2.4, -30, 30) * Math.sin(l * Math.PI), size = mix(mix(from.s, big * squash, k), end.s, ease(clamp((l - .25) / .75)));
+    if (l > 0 && !left) { left = true; bump(a, -dx * .16, -dy * .16); }
+    o.draw(l ? px : mix(from.x + vx * drift, cx, k), l ? py : mix(from.y + vy * drift, cy, k) - hop, size, (from.r ?? 0) * (1 - g) + lean + Math.sin(time / 240) * 3 * g * (1 - l), flip); o.f?.draw(l ? .55 * (1 - l) : d ? Math.abs(Math.sin(d * Math.PI * 2.5)) * .95 : 0, 1);
+    if (l < 1) return; o.busy = false; o.el.style.zIndex = ''; o.f?.draw(0, 1); bump(b, dx * .55, dy * .55); o.body.put({ ...end, r: 0 }); o.body.v.x = dx * .55; o.body.v.y = dy * .55; o.body.v.s = -2.4 * end.s; o.body.go({ ...end, r: 0 }, { stiff: 210, loose: .42 }); done(); return false;
+  }));
+}
+for (const o of balls) {
+  o.el.addEventListener('pointerdown', e => { if (o.busy || e.button) return; taken = true; o.held = { dx: o.body.at.x - e.clientX, dy: o.body.at.y - e.clientY, x: e.clientX, y: e.clientY, far: 0, trail: [[e.clientX, e.clientY, e.timeStamp]] }; o.el.setPointerCapture(e.pointerId); o.el.style.zIndex = 6; o.body.go({ s: devs[o.side].slots[o.i].s * 1.12 }, { stiff: 420, loose: .6 }); });
+  o.el.addEventListener('pointermove', e => { const h = o.held; if (!h) return; h.far = Math.max(h.far, Math.hypot(e.clientX - h.x, e.clientY - h.y)); h.trail.push([e.clientX, e.clientY, e.timeStamp]); if (h.trail.length > 6) h.trail.shift(); const x = e.clientX + h.dx, y = e.clientY + h.dy; o.body.go({ x, y, r: clamp((x - o.body.at.x) * .3, -16, 16) }, { stiff: 700, loose: .8 }); });
+  const off = e => {
+    const h = o.held; if (!h) return; o.held = null; const [x0, y0, t0] = h.trail[0], ms = Math.max(16, e.timeStamp - t0), v = [(e.clientX - x0) / ms, (e.clientY - y0) / ms], a = devs[o.side], b = devs[1 - o.side], dx = b.x - a.x, dy = b.y - a.y, far = Math.hypot(dx, dy), to = (v[0] * dx + v[1] * dy) / far, went = ((o.body.at.x - a.x) * dx + (o.body.at.y - a.y) * dy) / far / far;
+    if (e.type === 'pointerup' && (h.far < 6 || to > .35 || went > .5)) { o.flung = e.timeStamp; return void fling(o, h.far < 6 ? undefined : v); } o.el.style.zIndex = ''; o.body.go({ ...a.slots[o.i], r: 0 }, { stiff: 190, loose: .6 });
+  };
+  o.el.addEventListener('pointerup', off); o.el.addEventListener('pointercancel', off); o.el.addEventListener('click', e => { if (!e.detail) { taken = true; fling(o); } });
+}
+/** Until you do it yourself, it does it by itself. */
+async function juggle() {
+  if (juggle.on || taken || still.matches) return; juggle.on = true; await pause(900);
+  for (let n = 0; !taken && thrown.on; n = (n + 1) % 8) { const o = balls[n % 4]; if (o.side === (n < 4 ? 0 : 1)) await fling(o); for (let i = 0; i < 7 && !taken; i++) await pause(100); }
+  juggle.on = false;
+}
+thrown.when = on => { if (on) juggle(); };
 
 // ---- the film
 const film = $('video'), start = $('#play'); start.ariaLabel = t('Play the film'); if (pt) { film.src = '/manilla/filme.mp4'; }

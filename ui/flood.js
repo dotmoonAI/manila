@@ -18,6 +18,13 @@ const f = n => n.toFixed(1), quick = k => 1 - (1 - k) ** 2.3;
 /** The outline of a folder of 120 by 110, `s` times as big, with its middle at x, y. */
 const outline = (x, y, s) => { const X = n => f(x + (n - 60) * s), Y = n => f(y + (n - 54) * s); return `path("M${X(6)} ${Y(21)}Q${X(6)} ${Y(11)} ${X(16)} ${Y(11)}H${X(40)}Q${X(44.5)} ${Y(11)} ${X(47.5)} ${Y(14.2)}L${X(51.5)} ${Y(18.3)}Q${X(54)} ${Y(21)} ${X(58)} ${Y(21)}H${X(104)}Q${X(114)} ${Y(21)} ${X(114)} ${Y(31)}V${Y(86)}Q${X(114)} ${Y(97)} ${X(103)} ${Y(97)}H${X(17)}Q${X(6)} ${Y(97)} ${X(6)} ${Y(86)}Z")`; };
 
+/** A white drawer is dark inside: its front tips over and falls out of the way, and the dark comes up out of it. */
+export function topple(floor, top, from, color) {
+  const el = document.createElement('div'), far = innerHeight - from.y + 60;
+  el.className = 'flood'; el.style.cssText = `top:${top + from.y}px;height:${innerHeight}px;border-radius:26px 26px 0 0;transform-origin:0 0;background:${css(color)}`; floor.append(el);
+  return tween(520, k => { el.style.transform = `translateY(${f(far * k)}px) rotate(${(5 * Math.sin(Math.min(1, k * 1.5) * Math.PI / 2)).toFixed(2)}deg)`; }, { ease: k => k ** 1.9 }).then(() => el.remove());
+}
+
 /** `from` is a rectangle on the screen: of a folder, or of a whole drawer front when it is `wide`. */
 export function flood(floor, top, { from, wide = false, small, big, out = false, ms = 600, tint }) {
   const el = document.createElement('div'), W = innerWidth, H = innerHeight;

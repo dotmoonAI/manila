@@ -4,6 +4,8 @@ use tauri::{AppHandle, WebviewWindow};
 
 pub fn prepare() {}
 pub fn ready(_: &WebviewWindow) {}
+/// A name with a dot in front is hidden already.
+pub fn hide(_: &Path) {}
 pub fn hidden(entry: &fs::DirEntry) -> bool { entry.file_name().as_bytes().starts_with(b".") }
 
 /// Knows a folder again after it was moved. The number alone is given to another one later, so its birthday is in there too.

@@ -2,12 +2,13 @@
 import { Body, clamp, mix, pause, still, tween } from './spring.js';
 import { color as tint, Folder, HUES, ink, PLAIN } from './folder.js';
 import { drawn } from './drawer.js';
-import { deep, flood, paint as css, same, stand } from './flood.js';
+import { deep, flood, topple, paint as css, same, stand } from './flood.js';
 import { sheet } from './paper.js';
 import { find as fits, guess } from './icons.js';
 import { dress } from './look.js';
 import { arrive, mark, swallow } from './mark.js';
 import { about } from './open.js';
+import { thrower } from './throw.js';
 import { count, speak, t } from './words.js';
 
 const { invoke, convertFileSrc } = window.__TAURI__.core, { listen } = window.__TAURI__.event;
@@ -18,7 +19,7 @@ const PICTURES = new Set((phone ? 'png jpg jpeg gif webp bmp heic heif avif' : '
 const start = await invoke('start');
 speak(start.portuguese);
 let sort = start.settings.sort || 'folders', here = null, query = '', chosen = new Set(), anchor = null, board = { cut: false, paths: [] }, busy = false;
-const seen = new Map();
+const seen = new Map(), home = new Map();
 
 // ---- one thing in a folder
 const picture = item => { const at = convertFileSrc(item.path, 'thumb'); return at.startsWith('data:') ? at : at + '?' + item.time; };
@@ -215,7 +216,7 @@ async function visit(path, { from = null, quiet = false } = {}) {
   if (busy) return;
   busy = true;
   let data;
-  try { data = await invoke('list', { path }); } catch (why) { busy = false; if (from) shake(from); return void say(t(why)); }
+  try { data = await invoke('list', { path }); if (!path) for (const item of data.items) home.set(item.path, item.name); } catch (why) { busy = false; if (from) shake(from); return void say(t(why)); }
   if (here) seen.set(here.path, room.scrollTop);
   const old = here, was = stage, scrolled = room.scrollTop, out = old && old.path !== path && old.path.startsWith(path) ? old.parts[old.parts.findIndex(p => p.path === path) + 1]?.path : null, inn = out != null;
   const door = from?.art, wide = from?.band && from.front, spoken = from?.band && from.parts.text.getBoundingClientRect(), mouthWas = old && mouth(), leaving = title.getBoundingClientRect(), called = title.textContent;
@@ -227,7 +228,7 @@ async function visit(path, { from = null, quiet = false } = {}) {
   const down = inn ? seen.get(path) ?? 0 : 0;
   if (old) { old.el.classList.add('old'); old.el.style.transform = `translateY(${down - scrolled}px)`; }
   stage = null;
-  const change = old && !same(old.tone, here.tone), swells = from && change;
+  const change = old && !same(old.tone, here.tone), swells = from && (change || from.band);
   let lifted = null;
   if (from && !from.band) { lifted = from.folder; from.folder = null; from.el.querySelector('.art').replaceChildren(); }
   call(path ? data.name : t('Your stuff'), false, !!spoken);
@@ -240,27 +241,30 @@ async function visit(path, { from = null, quiet = false } = {}) {
   if (lands?.band) lands.show();
 
   // The color of the room comes out of the folder you open, and goes back into the one you leave.
-  const swell = swells, own = c => c ?? PLAIN;
+  const swell = swells, own = c => c ?? PLAIN, dark = room => room[0] < .01, skin = (item, room) => dark(room) ? room : own(worn(item).color), white = swell && wide && dark(here.tone);
   const gone = () => { for (const one of old?.order ?? []) one.body.end(); old?.el.remove(); };
   // What is behind it goes in the same moment, or you would see it once more.
-  if (swell) flood(floor, down, { from: wide || door, wide: !!wide, small: own(worn(from.item).color), big: here.tone, tint: from.band && (color => { if (from.parts) from.parts.face.style.background = color; }) }).then(el => { document.documentElement.classList.remove('fade'); ground(here.tone); gone(); el.remove(); });
+  if (swell) flood(floor, down, { from: wide || door, wide: !!wide, small: skin(from.item, here.tone), big: here.tone, tint: from.band && !white ? color => { if (from.parts) from.parts.face.style.background = color; } : undefined }).then(el => { document.documentElement.classList.remove('fade'); ground(here.tone); gone(); el.remove(); });
   else if (lands && change) {
     const at = lands.band ? { x: 0, y: lands.slot.y - down + 13, width: innerWidth, height: here.tall - 13 } : { x: lands.slot.x, y: lands.slot.y - down, width: 128, height: 118 };
-    flood(floor, down, { from: at, wide: !!lands.band, small: own(worn(lands.item).color), big: old.tone, out: true, ms: 560 }).then(el => el.remove());
+    flood(floor, down, { from: at, wide: !!lands.band, small: skin(lands.item, old.tone), big: old.tone, out: true, ms: 560 }).then(el => el.remove());
     ground(here.tone);
   } else { document.documentElement.classList.toggle('fade', !!old); ground(here.tone); }
+  if (white) topple(floor, down, wide, own(worn(from.item).color));
   words(here.tone);
   if (old) { old.el.style.zIndex = lands && change ? 3 : ''; here.el.style.zIndex = swell ? 3 : ''; }
 
-  let n = 0;
+  let n = 0, plate;
   for (const one of here.order) {
     if (one.band) {
       // From wherever they went, back into the drawer.
       const low = !lands || one.slot.y > lands.slot.y;
       // When Manilla opens they shoot in from the left, one after the other, with their paper still flying.
       if (quiet) { one.flying = true; one.body.put({ ...one.slot, x: -innerWidth * 1.15, open: 1.1 }); one.body.go({ ...one.slot, open: 0 }, { wait: 60 + n++ * 62, stiff: 105, loose: .6 }); continue; }
-      one.body.put(one === lands ? { ...one.slot, open: 0 } : { ...one.slot, y: low ? innerHeight + 60 + n * 30 : -innerHeight * .3 - 200, open: 0 });
-      if (one !== lands) one.body.go(one.slot, { wait: 90, stiff: 170, loose: .8 }); n++;
+      // A white one comes up from below too, and catches the folder you come out of.
+      const rises = one === lands && !change; if (one === lands) { one.body.put({ ...one.slot, open: 0 }); plate = one.parts.text.getBoundingClientRect(); }
+      one.body.put(one === lands ? { ...one.slot, y: rises ? innerHeight + 30 : one.slot.y, open: rises ? .8 : 0 } : { ...one.slot, y: low ? innerHeight + 60 + n * 30 : -innerHeight * .3 - 200, open: 0 });
+      if (one !== lands || rises) one.body.go({ ...one.slot, open: 0 }, { wait: rises ? 0 : 90, stiff: rises ? 210 : 170, loose: .8 }); n++;
     }
     else if (!near(one.slot.y, 100)) one.body.put({ ...one.slot, s: 1, o: 1 });
     else if (quiet) { one.body.put({ ...one.slot, s: .8, o: 0 }); one.body.go({ s: 1, o: 1 }, { wait: 60 + n++ * 22, stiff: 260, loose: .62 }); }
@@ -269,7 +273,7 @@ async function visit(path, { from = null, quiet = false } = {}) {
   }
   look();
   if (spoken) speakFrom(spoken, worn(from.item).color);
-  if (lands?.band) goHome(lands, leaving, called);
+  if (lands?.band) goHome(lands, leaving, called, plate);
   if (old) {
     const spot = from?.slot;
     for (const one of old.order) {
@@ -284,7 +288,7 @@ async function visit(path, { from = null, quiet = false } = {}) {
       if (lands) {
         // The folder you leave flies back to its own place, and closes.
         lands.show(); was.body.put({ y: was.body.at.y + down - scrolled });
-        if (lands.band) { const r = lands.parts.icon.getBoundingClientRect(); lands.parts.icon.style.opacity = 0; was.body.go({ x: r.x, y: lands.slot.y + 13 + (here.tall - 13 - r.height) / 2, s: r.width / 128, open: 0 }, { stiff: 170, loose: .82, then: () => { if (lands.parts) lands.parts.icon.style.opacity = ''; was.folder.el.remove(); } }); }
+        if (lands.band) { const r = lands.parts.icon.getBoundingClientRect(); lands.parts.icon.style.opacity = 0; const swap = { duration: still.matches ? 0 : 150, delay: still.matches ? 0 : change ? 545 : 290, fill: 'forwards' }; was.folder.el.animate({ opacity: [1, 0] }, swap); lands.parts.icon.animate({ opacity: [0, 1] }, swap); was.body.go({ x: r.x, y: lands.slot.y + 13 + (here.tall - 13 - r.height) / 2, s: r.width / 128, open: 0 }, { stiff: 170, loose: .82, then: () => { if (lands.parts) lands.parts.icon.style.opacity = ''; was.folder.el.remove(); } }); }
         else { const art = lands.el.querySelector('.art'); art.style.visibility = 'hidden'; was.body.go({ x: lands.slot.x, y: lands.slot.y, s: 1, open: 0 }, { stiff: 170, loose: .74, then: () => { art.style.visibility = ''; was.folder.el.remove(); } }); }
       } else was.body.go({ o: 0, y: was.body.at.y - 30 }, { stiff: 260, loose: 1, then: () => was.folder.el.remove() });
     }
@@ -301,9 +305,9 @@ function speakFrom(r, color) {
   title.animate([{ transform: `translate(${r.x - to.x}px,${r.y + r.height / 2 - to.y - to.height / 2}px) scale(${k})`, color: inked(color) }, { color: 'var(--fg)', offset: .45 }, { transform: end, color: 'var(--fg)' }], glide);
 }
 /** And back. */
-function goHome(band, from, text) {
+function goHome(band, from, text, to) {
   if (still.matches) return;
-  const { text: name } = band.parts, to = name.getBoundingClientRect(), ghost = document.createElement('div');
+  const { text: name } = band.parts, ghost = document.createElement('div');
   ghost.className = 'ghost'; ghost.textContent = text; ghost.style.cssText = `left:${to.x}px;top:${to.y}px;font-size:${getComputedStyle(name).fontSize}`; name.style.opacity = 0; document.body.append(ghost);
   ghost.animate([{ transform: `translate(${from.x - to.x}px,${from.y + from.height / 2 - to.y - to.height / 2}px) scale(${from.height / to.height})`, color: getComputedStyle(title).color }, { transform: 'none', color: inked(worn(band.item).color) }], glide).finished.finally(() => { name.style.opacity = ''; ghost.remove(); });
 }
@@ -329,7 +333,7 @@ async function refresh() {
   for (const one of layer.things) if (one.isNew) { one.isNew = false; one.body.put({ ...one.slot, s: .2, o: 0 }); one.show(); one.body.go({ s: 1, o: 1 }, { stiff: 300, loose: .5 }); }
   sentence();
 }
-listen('changed', ({ payload }) => { if (payload === here?.path) refresh(); });
+listen('changed', ({ payload }) => { if (payload === here?.path && !toss.landing) refresh(); });
 listen('go', ({ payload }) => visit(payload));
 
 async function open(one) {
@@ -431,22 +435,23 @@ function hover(e) {
 
 // ---- carrying things into a folder
 let swing = 0;
-function pick() { swing = 0; if (press.one.folder && !phone) press.icon = paint(worn(press.one.item), 112); press.held = visible().filter(one => chosen.has(one)); for (const one of press.held) { one.held = true; one.show(); one.el.classList.add('held'); } }
+function pick() { swing = 0; toss.begin(); if (press.one.folder && !phone) press.icon = paint(worn(press.one.item), 112); press.held = visible().filter(one => chosen.has(one)); for (const one of press.held) { one.held = true; one.show(); one.el.classList.add('held'); } }
 function carry(e) {
-  if (e.clientX < 0 || e.clientY < 0 || e.clientX >= innerWidth || e.clientY >= innerHeight) return away();
+  const there = toss.follow(e);
+  if (e.clientX < 0 || e.clientY < 0 || e.clientX >= innerWidth || e.clientY >= innerHeight) { if (!toss.takes(e)) return away(); const was = press; press = null; try { room.releasePointerCapture(was.id); } catch { /* It was let go already. */ } return void drop(e, was); }
   press.held.forEach((one, i) => { const n = Math.min(i, 5); one.body.go({ x: e.clientX - 64 + n * 7, y: e.clientY + room.scrollTop - 74 - n * 6, s: .72, o: i > 5 ? 0 : 1, r: swing + n * 3 }, { stiff: 520 - n * 60, loose: .62 }); });
   // It hangs from your hand, so it swings when you go fast and comes to rest when you stop.
   swing = clamp(swing * .7 + e.movementX * .9, -24, 24); clearTimeout(press.rest); const mine = press; press.rest = setTimeout(() => { swing = 0; if (press === mine) mine.held.forEach((one, i) => one.body.go({ r: Math.min(i, 5) * 3 }, { stiff: 210, loose: .2 })); }, 70);
-  const under = document.elementsFromPoint(e.clientX, e.clientY), one = under.map(el => el.closest?.('.thing')?.thing).find(o => o?.item.dir && !o.held) ?? null, crumb = under.find(el => el.path != null && el.closest('#crumbs')) ?? null;
+  const under = document.elementsFromPoint(e.clientX, e.clientY), one = !there && under.map(el => el.closest?.('.thing')?.thing).find(o => o?.item.dir && !o.held) || null, crumb = !there && under.find(el => el.path != null && el.closest('#crumbs')) || null;
   if (press.into !== one) { if (press.into) press.into.body.go({ open: 0, s: 1 }, { stiff: 300, loose: .5 }); press.into = one; one?.body.go({ open: 1.05, s: 1.1 }, { stiff: 340, loose: .42 }); }
   if (press.crumb !== crumb) { press.crumb?.classList.remove('over'); press.crumb = crumb; crumb?.classList.add('over'); }
-  if (e.clientY > innerHeight - 50) room.scrollTop += 10; else if (e.clientY < 70 && !crumb) room.scrollTop -= 10;
+  if (there) return; if (e.clientY > innerHeight - 50) room.scrollTop += 10; else if (e.clientY < 70 && !crumb) room.scrollTop -= 10;
 }
 /** Out of the window: from here the system carries them, to the desktop or into another program. */
 let out = null;
 async function away() {
   const { held, icon, id, into, crumb } = press;
-  press = null; try { room.releasePointerCapture(id); } catch { /* It was let go already. */ }
+  press = null; toss.rest(); try { room.releasePointerCapture(id); } catch { /* It was let go already. */ }
   crumb?.classList.remove('over'); into?.body.go({ open: 0, s: 1 }, { stiff: 300, loose: .5 });
   for (const one of held) { one.held = false; one.body.go({ ...one.slot, s: .9, o: .35 }, { stiff: 200, loose: .8 }); }
   out = { held, into: null }; const known = familiar();
@@ -484,9 +489,11 @@ function fall(held, into, wait = 0) {
   held.forEach((one, i) => one.body.go({ x: into.slot.x, y: into.slot.y + 6, s: .1, o: 0 }, { wait: wait + Math.min(i, 8) * 45, stiff: wait ? 120 : 260, loose: .95 }));
   pause(170 + 2 * wait + Math.min(held.length, 8) * 45).then(() => { into.body.v.s = -3; into.item.full = true; into.body.go({ open: 0, s: 1 }, { stiff: 360, loose: .38 }); });
 }
-async function drop(e, { held, into, crumb }) {
+async function drop(e, { held, into, crumb, off }) {
   crumb?.classList.remove('over');
   for (const one of held) one.held = false;
+  if (!off && toss.takes(e, into)) { into?.body.go({ open: 0, s: 1 }, { stiff: 300, loose: .5 }); return send(held); }
+  toss.rest();
   const back = () => { for (const one of held) { one.el?.classList.remove('held'); one.body.go({ ...one.slot, s: 1, o: 1, r: 0 }, { stiff: 200, loose: .7 }); } };
   const to = into?.item.path ?? crumb?.path;
   if (!to || to === here.path) return back();
@@ -500,6 +507,41 @@ async function drop(e, { held, into, crumb }) {
     await refresh();
     if (into?.el) { const at = into; invoke('peek', { path: to }).then(p => { at.folder?.fill(p.full, p.pictures.map(picture)); at.folder?.draw(); }); }
   } catch (why) { back(); say(t(why)); }
+}
+
+// ---- throwing it to your other one
+const toss = thrower({
+  phone, invoke, listen, say: text => say(text), told: (text, back) => told(text, back),
+  /** What comes, before it is a file here. */
+  drawing(thing) { const art = document.createElement('div'), folder = thing.dir ? new Folder(worn(thing)) : null; art.className = 'art'; art.append(folder ? folder.el : sheet(thing.name.includes('.') ? thing.name.split('.').pop().toLowerCase() : '')); return { art, folder }; },
+  /** It is here now. When you are looking at the folder it lands right in front of you. */
+  async caught({ things, to }, from) {
+    if (!phone) for (const one of things) if (one.dir && one.look) await wear(one, worn(one));
+    const what = things.length === 1 ? things[0].name : t('{n} things', { n: count(things.length) }), back = () => invoke('trash', { paths: things.map(one => one.path) });
+    if (here.path === to && !query) {
+      await refresh(); let first = true;
+      things.forEach((thing, i) => {
+        const one = here.things.find(o => o.item.path === thing.path), at = from[i % from.length]; if (!one || !at) return;
+        if (first && !near(one.slot.y, -120)) room.scrollTop = clamp(one.slot.y - innerHeight / 2, 0, room.scrollHeight - innerHeight); first = false;
+        one.show(); one.el.classList.add('held'); one.body.put({ x: at.x, y: at.y + room.scrollTop, s: at.s, r: at.r, o: 1, open: one.folder ? .3 : 0 });
+        // One after the other they let go, make a little turn, and are home.
+        one.body.v.y = -520; one.body.v.r = i % 2 ? -300 : 300; one.body.go({ ...one.slot, s: 1, r: 0, open: 0 }, { wait: 40 + i * 80, stiff: 88, loose: .62, then: () => one.el?.classList.remove('held') });
+      });
+      return told(t('Caught {what}.', { what }), back);
+    }
+    told(t('{what} is in {where}.', { what, where: named(to) }), back); const b = document.createElement('button'); b.textContent = t('Go there'); b.onclick = () => visit(to); toast.lastChild.before(b);
+  },
+}, await invoke('throw_state').catch(() => null));
+const named = path => home.get(path) ?? path.split(/[\\/]/).filter(Boolean).at(-1) ?? path;
+/** A copy flies over there, and yours comes back to where it was. */
+function send(held = picked()) {
+  if (!held.length || !here.path) return;
+  const things = held.filter(one => one.el).map(one => { const { x, y, s, r } = one.body.at; const art = one.el.querySelector('.art').cloneNode(true); let folder = null;
+    if (one.folder) { folder = new Folder(worn(one.item), { full: one.item.full !== false }); folder.papers.forEach((g, i) => { g.innerHTML = one.folder.papers[i].innerHTML; }); art.replaceChildren(folder.el); }
+    return { art, folder, x, y: y - room.scrollTop, s, r, color: worn(one.item).color }; });
+  if (toss.near) held.forEach((one, i) => { one.el?.classList.remove('held'); one.body.put({ ...one.slot, s: .2, o: 0, r: 0 }); one.body.go({ s: 1, o: 1 }, { wait: 1900 + Math.min(i, 8) * 40, stiff: 300, loose: .5 }); });
+  clear();
+  return toss.go(held.map(one => one.item.path), things);
 }
 
 // ---- making it yours
@@ -610,7 +652,7 @@ function told(text, back, silent) {
 }
 const close = () => { menu.hidden = true; };
 function offer(e, one) {
-  const choices = one ? [['Open', () => open(one)], one.item.dir && ['Make it yours', () => yours(one)], ...(here.path && !one.item.fixed ? [['Rename', () => rename(one)], ['Copy', () => hold(false)], ['Cut', () => hold(true)], start.desktop && here.path !== start.desktop && ['Put on the desktop', toDesktop], ['Throw away', bin]] : [])] : here.path ? [['Make a folder.', make], ['Paste', paste]] : [];
+  const choices = one ? [['Open', () => open(one)], one.item.dir && ['Make it yours', () => yours(one)], ...(here.path && !one.item.fixed ? [['Rename', () => rename(one)], ['Copy', () => hold(false)], ['Cut', () => hold(true)], toss.known && ['Throw to your phone', () => send()], start.desktop && here.path !== start.desktop && ['Put on the desktop', toDesktop], ['Throw away', bin]] : [])] : here.path ? [['Make a folder.', make], ['Paste', paste]] : [];
   if (!choices.length) return;
   menu.replaceChildren(...choices.filter(Boolean).map(([text, go]) => { const b = document.createElement('button'); b.textContent = t(text).replace(/\.$/, ''); b.onclick = () => { close(); go(); }; return b; }));
   menu.hidden = true; void menu.offsetWidth; menu.hidden = false;
@@ -670,6 +712,7 @@ logo.onclick = async () => {
         look: () => seek(true).then(() => newest), copy: text => navigator.clipboard.writeText(text).catch(() => { const box = document.createElement('textarea'); box.value = text; document.body.append(box); box.select(); document.execCommand('copy'); box.remove(); }),
         turn: async open => { const config = await invoke('drawer', { on: open }); start.settings.drawer = open; return config; },
       });
+      if (how === 'throw') return void await toss.meet();
       if (how !== 'update') return;
     }
     // Android brings it itself.
@@ -687,7 +730,7 @@ const TONES = { light: 0, bright: 1, deep: 2 }, NAMES = { red: 25, orange: 50, y
 const nearest = hue => HUES.slice(1).reduce((a, b) => Math.abs((b - hue + 540) % 360 - 180) < Math.abs((a - hue + 540) % 360 - 180) ? b : a);
 let flown = [], touched = 0; for (const what of ['pointerdown', 'keydown', 'wheel']) addEventListener(what, () => { touched = performance.now(); }, true);
 /** Not while you are in the middle of something. */
-const watching = () => performance.now() - touched > 5000 && !$('fresh') && $('look').hidden && !query && !press && !document.activeElement?.isContentEditable;
+const watching = () => performance.now() - touched > 5000 && !$('fresh') && !$('meet') && $('look').hidden && !query && !press && !document.activeElement?.isContentEditable;
 const HOW = { made: ['Your AI made {name}.'], moved: ['Your AI moved {name}.', 'Your AI moved {n} things.'], copied: ['Your AI copied {name}.', 'Your AI copied {n} things.'], renamed: ['Your AI renamed {name}.'], thrown: ['Your AI threw away {name}.', 'Your AI threw away {n} things.'], dressed: ['Your AI dressed {name}.'] };
 listen('drawer', async ({ payload: p }) => {
   if (p.do === 'dress' || p.do === 'wear') {
@@ -722,9 +765,9 @@ addEventListener('focus', () => seek());
 await document.fonts.load('600 40px Hanken');
 if (phone) {
   const touch = await import('./touch.js'); await touch.letIn(start.allowed);
-  hand = touch.hand({ floor, room, chosen, choose, clear, visible, say, told, through, under, open, yours, rename, hold, bring, bin, pick, carry, drop, visit, refresh, search, up, empty() { board = { cut: false, paths: [] }; for (const one of here.things) one.el?.classList.remove('cut'); }, get here() { return here; }, get arrived() { return arrived; }, get query() { return query; }, set query(text) { query = text; }, get press() { return press; }, set press(one) { press = one; } });
+  hand = touch.hand({ floor, room, chosen, choose, clear, visible, say, told, through, under, open, yours, rename, hold, bring, bin, pick, carry, drop, send, toss, visit, refresh, search, up, empty() { board = { cut: false, paths: [] }; for (const one of here.things) one.el?.classList.remove('cut'); }, get here() { return here; }, get arrived() { return arrived; }, get query() { return query; }, set query(text) { query = text; }, get press() { return press; }, set press(one) { press = one; } });
 }
 await visit(start.open ?? '', { quiet: true });
 if (start.updated) await arrive(logo, t('This is {v}.', { v: start.version }), () => invoke('shown')); else invoke('shown');
 setTimeout(seek, 3000);
-window.app = { visit, open, yours, make, get here() { return here; } };
+window.app = { visit, open, yours, make, toss, get here() { return here; } };

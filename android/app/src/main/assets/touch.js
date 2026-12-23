@@ -7,6 +7,8 @@ import { count, more, t } from './words.js';
 more({
   'Find': 'Procurar', '{n} things.': '{n} coisas.', 'Share': 'Compartilhar', 'Put it here': 'Pôr aqui', 'Put them here': 'Pôr aqui', 'Never mind': 'Deixa pra lá', 'Put back': 'Devolver', 'Delete for good': 'Apagar de vez',
   'Empty it.': 'Esvaziar.', 'It all goes by itself after 30 days.': 'Tudo some sozinho depois de 30 dias.', 'Delete {what} for good?': 'Apagar {what} de vez?', 'all of it': 'tudo', 'Yes, delete': 'Apagar', 'No': 'Não', 'It’s back.': 'Está de volta.', 'Deleted.': 'Apagado.',
+  'Throw to your computer': 'Jogar no computador', 'Your computer isn’t here right now.': 'Seu computador não está aqui agora.', 'Your computer isn’t here right now. Open Manilla there.': 'Seu computador não está aqui agora. Abra o Manilla nele.', 'Its address is {at}.': 'O endereço é {at}.', '{turn} for the cable. Your computer may use your phone’s internet then.': '{turn} para usar o cabo. Aí o computador pode usar a internet do celular.', 'Turn on USB tethering': 'Ligue a ancoragem USB', 'It’s on your computer.': 'Está no seu computador.',
+  'You can {throw} things to your computer.': 'Dá para {throw} coisas no seu computador.', 'Open Manilla on your computer, press the M, and then “throw”.': 'Abra o Manilla no computador, clique no M e depois em “jogar”.', 'Do you see these three on your computer too?': 'Você vê estas três no computador também?', 'Now say yes on your computer.': 'Agora diga sim no computador.', 'Your computer is here.': 'Seu computador está aqui.', 'Open Manilla on your computer, and you can throw.': 'Abra o Manilla no computador e já dá para jogar.', 'Hold something, then flick it up.': 'Segure alguma coisa e jogue para cima.', 'Forget this computer.': 'Esquecer este computador.',
   'Let Manilla see your files.': 'Deixe o Manilla ver seus arquivos.', 'Android asks you first. Your files stay on your phone, and nobody else gets to see them.': 'O Android pergunta antes. Seus arquivos ficam no seu celular, e mais ninguém vê.', 'Let it in': 'Deixar entrar',
   'No app here opens that.': 'Nenhum app aqui abre isso.', 'Folders can’t be shared, only what is in them.': 'Pastas não dá para compartilhar, só o que está dentro.', 'Put it back first.': 'Devolva primeiro.', 'Your files stay on your phone.': 'Seus arquivos ficam no seu celular.',
 });
@@ -51,7 +53,7 @@ export function hand(app) {
     else if (all.length && inBin()) parts = [named(all), word('Put back', () => back(all)), word('Delete for good', () => sure(all))];
     else if (all.length) {
       const one = all.length === 1 && all[0], files = all.some(o => !o.item.dir);
-      parts = [named(all), one && one.item.dir && word('Make it yours', after(() => app.yours(one))), ...(all.some(o => o.item.fixed) ? [] : [one && word('Rename', () => { chosen.clear(); show(); app.rename(one); invoke('keyboard'); }), word('Copy', () => gather(false)), word('Cut', () => gather(true)), files && word('Share', after(() => invoke('share', { paths: paths(all) }).catch(why => say(t(why))))), word('Throw away', after(() => app.bin()))])];
+      parts = [named(all), one && one.item.dir && word('Make it yours', after(() => app.yours(one))), ...(all.some(o => o.item.fixed) ? [] : [one && word('Rename', () => { chosen.clear(); show(); app.rename(one); invoke('keyboard'); }), word('Copy', () => gather(false)), word('Cut', () => gather(true)), app.toss.known && word('Throw to your computer', after(() => app.send())), files && word('Share', after(() => invoke('share', { paths: paths(all) }).catch(why => say(t(why))))), word('Throw away', after(() => app.bin()))])];
     } else if (held && app.here?.path && !inBin()) parts = [named(held.items.map(item => ({ item }))), word(held.paths.length > 1 ? 'Put them here' : 'Put it here', put), word('Never mind', () => { held = null; app.empty(); show(); })];
     if (parts) { bar.replaceChildren(...parts.filter(Boolean)); $('toast').classList.remove('on'); }
     bar.classList.toggle('on', !!parts); room.style.paddingBottom = parts ? bar.offsetHeight + 24 + 'px' : '';
@@ -96,7 +98,7 @@ export function hand(app) {
     if (app.here && !app.here.path) setTimeout(() => app.through(null), eaten ? 260 : 700);
     const was = app.press; app.press = null;
     if (!was?.held) return;
-    if (!dropped) was.into = was.crumb = null;
+    if (!dropped) { was.into = was.crumb = null; was.off = true; }
     const going = app.drop(spot(e), was); clear(); show(); await going;
   };
   addEventListener('pointerup', e => end(e, true)); addEventListener('pointercancel', e => end(e, false));
@@ -128,7 +130,7 @@ export function hand(app) {
   });
   listen('back', () => {
     const key = to => to.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
-    if ($('fresh') || !$('look').hidden) return key(window);
+    if ($('fresh') || $('meet') || !$('look').hidden) return key(window);
     if (document.activeElement?.isContentEditable) return key(document.activeElement);
     if (asks) { asks = null; return show(); }
     if (chosen.size) { clear(); return show(); }

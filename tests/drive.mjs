@@ -8,6 +8,7 @@ import { connect } from 'node:net';
 import { homedir, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { crc32, deflateSync } from 'node:zlib';
+import { phone } from './other.mjs';
 
 const win = process.platform === 'win32', app = process.argv[2], PICTURES = process.env.PICTURES || 'tests/pictures', wait = ms => new Promise(r => setTimeout(r, ms));
 mkdirSync(PICTURES, { recursive: true });
@@ -71,6 +72,8 @@ const names = () => inside(`return app.here.order.filter(o=>!o.gone).map(o=>o.it
 const calm = async () => { let was, still = 0; await until('it is still', async () => { const now = await inside(`return JSON.stringify(app.here.order.filter(o=>o.el).map(o=>[o.body.at.x,o.body.at.y,o.body.at.s].map(v=>Math.round(v*10))).concat([...document.querySelectorAll('#hero>*,.layer.old')].map(e=>e.outerHTML.slice(0,400))))`), same = now === was && !now.includes('layer old'); was = now; still = same ? still + 1 : 0; if (still < 3) await wait(45); return still >= 3; }); };
 const spot = async name => { await calm(); return until(`${name} is there`, () => inside(`const o=app.here.order.find(o=>o.item.name===${JSON.stringify(name)}&&!o.gone);if(!o?.el)return null;const r=o.el.querySelector('.art').getBoundingClientRect();return[r.left+Math.min(r.width/2,220),r.top+r.height*.6]`)); };
 const button = async (where, text) => until(`${text} can be pressed`, () => inside(`const b=[...document.querySelectorAll(${JSON.stringify(where + ' button')})].find(b=>b.textContent===${JSON.stringify(text)});if(!b||!b.offsetParent||b.closest('#menu')?.getAnimations().length)return null;const r=b.getBoundingClientRect();return r.width?[r.left+r.width/2,r.top+r.height/2]:null`));
+const word = text => inside(`const b=[...document.querySelectorAll('#fresh button')].find(b=>b.textContent===${JSON.stringify(text)})?.getBoundingClientRect();return b&&[b.x+b.width/2,b.y+b.height/2]`);
+const mark = () => inside("const r=document.querySelector('#mark svg').getBoundingClientRect();return[r.x+r.width/2,r.y+r.height/2]"), said = () => inside("return document.querySelector('#fresh p')?.textContent??''");
 const enter = async name => { await click(await spot(name), { twice: !await inside(`return !app.here.path`) }); await until(`inside ${name}`, async () => await title() === name); await calm(); };
 const drag = async (from, to, midway) => { const a = await spot(from), b = Array.isArray(to) ? to : await spot(to); await move(...a); await down(); await move(a[0] + 12, a[1] + 8, 3); await move(...b, 14); await wait(250); if (midway) await midway(); await up(); };
 const has = (...p) => existsSync(join(base, ...p));
@@ -90,6 +93,8 @@ let asks = '', left = 0; createServer((ask, answer) => {
   if (url.pathname === '/auth/v1/logout') { left++; return json({}); }
   let body = ''; ask.on('data', d => body += d).on('end', () => { const { auth_code, code_verifier, refresh_token } = JSON.parse(body || '{}'); json({ access_token: 'a', refresh_token: 'r', user: { email: 'sam@example.com', user_metadata: { full_name: 'Sam Moon' } } }, refresh_token === 'r' || auth_code === 'abc' && createHash('sha256').update(code_verifier).digest('base64url') === asks ? 200 : 400); });
 }).listen(SERVER, '127.0.0.1').unref();
+// A phone in the same house, that catches what is thrown at it.
+const friends = new Map(), mobile = { me: 'a phone', friends, meet: true, yes: see => { mobile.see = see; return new Promise(yes => { mobile.sure = yes; }); } }, lines = [], other = await phone(mobile, line => lines.push(line)), sure = () => lines.findLast(l => l.sure && !l.closed); env.MANILLA_NEAR = `127.0.0.1:${other.port}`;
 const begun = Date.now(), manilla = spawn(exe, [], { stdio: 'inherit', env }); let ended = false; manilla.on('exit', () => { ended = true; });
 const film = !win && process.env.FILM && spawn('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'x11grab', '-framerate', '30', '-video_size', '1280x800', '-i', process.env.DISPLAY, '-c:v', 'libx264', '-qp', '16', '-preset', 'ultrafast', process.env.FILM], { stdio: ['pipe', 'inherit', 'inherit'] });
 await until('it opens', () => inside('return !!window.app'), 25000); console.log('       open after', Date.now() - begun, 'ms');
@@ -128,6 +133,25 @@ const wears = path => {
 await step('the system shows its look too', async () => { const file = await until('an icon', () => wears(join(base, 'Journey'))); if (win) { const [r, , b] = hand('icon', join(base, 'Journey'), resolve(PICTURES, 'icon.png')).split(' ').map(Number); if (b < r + 40) throw new Error(`Windows shows ${r} ${b}`); } });
 await step('put it on the desktop', async () => { const before = wears(join(base, 'Journey')); await click(await spot('Journey'), { right: true }); await click(await button('#menu', 'Put on the desktop')); await until('it is there', () => existsSync(join(desktop, 'Journey')) && !has('Journey')); await until('with its look', () => wears(join(desktop, 'Journey')) === before); await wait(500); await picture('7-desktop'); });
 await step('and back, still with its look', async () => { await key('ctrl+z'); await until('back', () => has('Journey')); await until('its look', () => wears(join(base, 'Journey'))); await spot('Journey'); });
+await step('it finds a phone, and they get to know each other', async () => {
+  is(lines.length, 0, 'it called before you asked'); await click(await mark()); await click(await until('throw', () => word('throw'))); await until('three folders', () => inside("return document.getElementById('meet')?.dataset.at==='see'"), 9000); await wait(900); await picture('8-three');
+  is(await inside("return [...document.querySelectorAll('#meet > .folder')].filter(f=>+f.style.opacity===1).length"), 3); await click(await button('#meet', 'Yes')); await until('it waits for the phone', () => inside("return document.getElementById('meet').dataset.at==='said'")); if (sure()) throw new Error('it did not wait'); mobile.sure(true);
+  await until('they know each other', () => inside("return document.getElementById('meet').dataset.at==='near'")); await wait(1500); await picture('8-near'); await key('Escape'); await until('back', () => inside("return !document.getElementById('meet')")); mobile.meet = false; mobile.yes = () => { throw new Error('it asked again'); };
+});
+await step('flick a picture to the phone', async () => {
+  const [a, b] = await spot('Dawn.png'); await move(a, b); await down(); await move(a - 60, b + 40, 6); await wait(300); await until('the phone looks in', () => inside("return !document.getElementById('pal').hidden")); await picture('9-looks-in'); await move(a + 240, b + 50, 5); await up(); await wait(1000); await picture('9-dance');
+  await until('it is there', () => sure()?.caught.length === 1, 8000); is(sure().caught[0].files[0].equals(readFileSync(join(base, 'Dawn.png'))), true, 'the same picture'); await until('it says so', async () => (await toast()).startsWith('It’s on your phone.'), 8000); is(has('Dawn.png'), true); await spot('Dawn.png');
+});
+await step('and take it back', async () => { await click(await button('#toast', 'Undo')); await until('the phone knows', () => sure().said.some(s => s.do === 'back' && s.id === sure().caught[0].id)); });
+await step('a whole folder, from the menu', async () => { await calm(); await click(await spot('Journey'), { right: true }); await click(await button('#menu', 'Throw to your phone')); await until('all of it', () => sure()?.caught.length === 2, 8000); const { list } = sure().caught[1]; is([list[0].path, list[0].look.icon, list.some(e => e.path === 'Journey/Deep/Deeper/treasure map.txt')], ['Journey', worn.icon, true]); await until('it says so', async () => (await toast()).startsWith('It’s on your phone.'), 8000); });
+await step('the phone throws something here', async () => {
+  const big = Buffer.alloc(3e6, 'manilla '); sure().throw(7, [{ path: 'From my phone', dir: true, look: { icon: 'cat', color: [.73, .165, 300] } }, { path: 'From my phone/what: this?.txt', bytes: Buffer.from('hi') }, { path: 'Letter.txt', bytes: big }], { wait: 600 }); await wait(1300); await picture('10-comes');
+  await until('it is on the disk', () => has('From my phone')); is(readFileSync(join(base, 'From my phone/what_ this_.txt'), 'utf8'), 'hi'); is(readFileSync(join(base, 'Letter.txt')).equals(big), true); is(readdirSync(base).filter(n => n.startsWith('.manilla')), []); await until('it says so', async () => (await toast()).startsWith('Caught 2 things.'), 6000); await wait(250); await picture('10-lands');
+  await spot('From my phone'); is(await inside("return app.here.order.find(o=>o.item.name==='From my phone').item.look.icon"), 'cat'); await click(await button('#toast', 'Undo')); await until('gone again', () => !has('From my phone') && !has('Letter.txt'));
+});
+await step('half a throw leaves nothing', async () => { const was = readdirSync(base).sort(), line = sure(); line.throw(8, [{ path: 'half.bin', bytes: Buffer.alloc(9e5) }], null, false); await wait(500); line.end(); await wait(700); await until('it is gone', () => is(readdirSync(base).sort(), was) === undefined); await until('it says so', async () => (await toast()).startsWith('It got lost'), 6000); });
+await step('it finds the phone again by itself', async () => { await until('a new line', sure, 9000); await until('the page knows', () => inside('return app.toss.near')); });
+await step('a stranger gets nothing', async () => { const before = lines.length; friends.clear(); sure().end(); await until('it tried', () => lines.length > before, 9000); await wait(600); is(sure() ?? null, null); is(await inside('return app.toss.near'), false); await until('all still', async () => !(await toast()), 6000); });
 await step('one nobody dressed looks the same on the desktop', async () => { await key('ctrl+shift+n'); await until('it asks for a name', () => inside(`return document.activeElement.isContentEditable`)); await type('Praia'); await key('Return'); await until('an umbrella', () => wears(join(base, 'Praia'))); });
 await step('drag it out of the window', async () => {
   let to = [1130, 560];
@@ -150,8 +174,6 @@ let ai, calls = 0, heardAll = ''; const answers = new Map();
 const rpc = (method, params) => new Promise((yes, no) => { const id = ++calls; answers.set(id, yes); ai.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n'); setTimeout(() => no(new Error('no answer to ' + method + ' ' + JSON.stringify(params))), 30000); });
 const use = async (name, args = {}) => { const { result, error } = await rpc('tools/call', { name, arguments: args }); return { text: result?.content[0].text ?? error.message, bad: result?.isError ?? true }; };
 const works = async (name, args) => { const { text, bad } = await use(name, args); if (bad) throw new Error(name + ': ' + text); return text; };
-const word = text => inside(`const b=[...document.querySelectorAll('#fresh button')].find(b=>b.textContent===${JSON.stringify(text)})?.getBoundingClientRect();return b&&[b.x+b.width/2,b.y+b.height/2]`);
-const mark = () => inside("const r=document.querySelector('#mark svg').getBoundingClientRect();return[r.x+r.width/2,r.y+r.height/2]"), said = () => inside("return document.querySelector('#fresh p')?.textContent??''");
 await step('the drawer is closed until you open it', async () => {
   ai = spawn(exe, ['--mcp'], { env, stdio: ['pipe', 'pipe', 'inherit'] }); ai.stdout.on('data', d => { heardAll += d; for (let i; (i = heardAll.indexOf('\n')) >= 0; heardAll = heardAll.slice(i + 1)) { const m = JSON.parse(heardAll.slice(0, i)); answers.get(m.id)?.(m); } });
   const hello = await rpc('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '1' } }); is([hello.result.protocolVersion, hello.result.serverInfo.name], ['2025-06-18', 'manilla']);
