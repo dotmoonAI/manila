@@ -11,11 +11,11 @@ const PICTURES = new Set('png jpg jpeg gif webp bmp ico tif tiff'.split(' '));
 const start = await invoke('start');
 speak(start.portuguese);
 let sort = start.settings.sort || 'folders', here = null, query = '', chosen = new Set(), anchor = null, board = { cut: false, paths: [] }, busy = false;
-const seen = new Map(), looks = start.looks;
+const seen = new Map();
 
 // ---- one thing in a folder
 const picture = item => { const at = convertFileSrc(item.path, 'thumb'); return at.startsWith('data:') ? at : at + '?' + item.time; };
-const worn = item => { const own = looks[item.path] ?? item.look ?? {}; return { icon: own.icon ?? guess(item.name), color: own.color }; };
+const worn = ({ look = {}, name }) => ({ icon: look?.icon ?? guess(name), color: look?.color });
 class Thing {
   constructor(item, layer) {
     this.item = item; this.layer = layer; this.slot = { x: 0, y: 0 }; this.gone = false;
@@ -164,7 +164,7 @@ async function visit(path, { from = null, quiet = false } = {}) {
   let lifted = null;
   if (from) { lifted = from.folder; const spare = new Folder(worn(from.item), {}); from.folder = null; from.el.querySelector('.art').replaceChildren(); void spare; }
   call(path ? data.name : t('Your stuff'));
-  if (path) lead(lifted ?? new Folder(looks[path] ? { icon: looks[path].icon ?? guess(data.name), color: looks[path].color } : { icon: guess(data.name), color: data.look?.color }), door);
+  if (path) lead(lifted ?? new Folder(worn(data)), door);
   arrange(here, null);
   room.scrollTop = down;
   trail(); sentence();
@@ -214,7 +214,7 @@ async function refresh() {
     const one = old.get(item.path);
     old.delete(item.path);
     if (!one) { const made = new Thing(item, layer); made.isNew = true; return made; }
-    const changed = one.item.time !== item.time && !item.dir; one.item = item; if (changed) one.hide();
+    const changed = one.item.time !== item.time && !item.dir; one.item = item; if (changed) one.hide(); else one.folder?.wear(worn(item));
     return one;
   });
   for (const one of old.values()) { chosen.delete(one); if (one.el) { one.body.go({ s: .3, o: 0 }, { stiff: 260, loose: 1, then: () => one.hide() }); } }
@@ -224,6 +224,9 @@ async function refresh() {
   sentence();
 }
 listen('changed', ({ payload }) => { if (payload === here?.path) refresh(); });
+listen('go', ({ payload }) => visit(payload));
+// Things from other programs, dropped in here.
+listen('tauri://drag-drop', ({ payload }) => { const paths = payload.paths ?? []; if (here?.path && paths.length) bring('copy', paths, here.path).then(refresh, why => say(t(why))); });
 
 async function open(one) {
   if (one.item.dir) {
@@ -320,6 +323,13 @@ function carry(e) {
   if (press.crumb !== crumb) { press.crumb?.classList.remove('over'); press.crumb = crumb; crumb?.classList.add('over'); }
   if (e.clientY > innerHeight - 50) room.scrollTop += 10; else if (e.clientY < 70 && !crumb) room.scrollTop -= 10;
 }
+/** Moves or copies, and offers to undo it. */
+async function bring(how, paths, to) {
+  const slow = setTimeout(() => say(t(how === 'copy' ? 'Copying…' : 'Moving…'), true), 500), { pairs, trouble } = await invoke(how, { paths, to }).finally(() => clearTimeout(slow));
+  if (pairs.length) told(how === 'copy' ? 'Copied.' : 'Moved.', how === 'copy' ? () => invoke('trash', { paths: pairs.map(p => p[1]) }) : () => invoke('put_back', { pairs }), !!trouble);
+  if (trouble) say(t(trouble));
+  return { pairs, trouble };
+}
 async function drop(e, { held, into, crumb }) {
   crumb?.classList.remove('over');
   for (const one of held) one.held = false;
@@ -333,10 +343,8 @@ async function drop(e, { held, into, crumb }) {
     pause(170 + Math.min(held.length, 8) * 45).then(() => { into.body.v.s = -3; into.item.full = true; into.body.go({ open: 0, s: 1 }, { stiff: 360, loose: .38 }); });
   } else held.forEach(one => one.body.go({ s: .1, o: 0 }, { stiff: 260, loose: 1 }));
   try {
-    const done = await invoke(copying ? 'copy' : 'move_to', { paths, to });
-    await pause(420);
-    if (copying) back(); 
-    told(copying ? 'Copied.' : 'Moved.', copying ? () => invoke('trash', { paths: done.map(p => p[1]) }) : () => invoke('put_back', { pairs: done }));
+    const [done] = await Promise.all([bring(copying ? 'copy' : 'move_to', paths, to), pause(420)]);
+    if (copying || done.trouble) back();
     await refresh();
     if (into?.el) { const at = into; invoke('peek', { path: to }).then(p => { at.folder?.fill(p.full, p.pictures.map(picture)); at.folder?.draw(); }); }
   } catch (why) { back(); say(t(why)); }
@@ -348,7 +356,7 @@ async function yours(one) {
   const { folder, item } = one, from = one.art, art = one.el.querySelector('.art'), was = { icon: worn(item).icon, color: worn(item).color };
   art.style.visibility = 'hidden'; clear();
   const { look: chosenLook, land } = await dress(folder, from, was, item.name);
-  if (chosenLook) keep(item.path, chosenLook);
+  if (chosenLook) keep(item, chosenLook);
   await land(one.art ?? from);
   art.append(folder.el); art.style.visibility = ''; folder.draw(0, 1);
   one.body.at.open = 0; one.body.v.s = -2; one.body.go({ s: 1, open: 0 }, { stiff: 380, loose: .4 });
@@ -358,16 +366,17 @@ async function dressHero() {
   const { folder, body } = stage, from = folder.el.getBoundingClientRect(), mine = stage, was = folder.look;
   body.end();
   const { look: chosenLook, land } = await dress(folder, from, was, here.name);
-  if (chosenLook) keep(here.path, chosenLook);
+  if (chosenLook) keep(here, chosenLook);
   const { at } = mine;
   await land({ x: at.x, y: at.y - room.scrollTop, width: at.size, height: at.size * 118 / 128, open: .42 });
   hero.append(folder.el); folder.el.style.cssText = 'width:128px;height:118px;transform-origin:0 0';
   body.put({ x: at.x, y: at.y, s: at.size / 128, o: 1, open: .42, pop: 1 });
 }
-function keep(path, look) {
-  looks[path] = look;
+function keep(thing, look) {
+  // An icon it would get anyway isn't kept, so it still follows the name.
+  thing.look = { icon: look.icon === guess(thing.name) ? undefined : look.icon, color: look.color };
   // The system gets a picture of it too, so it looks the same everywhere else.
-  paint(look).then(png => invoke('wear', { path, look, png }), () => {});
+  paint(look).then(png => invoke('wear', { path: thing.path, look: thing.look, png })).catch(() => {});
 }
 async function paint(look) {
   const folder = new Folder(look), size = 256, svg = folder.el; svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg'); svg.setAttribute('viewBox', '-4 -9 128 128'); svg.setAttribute('width', size); svg.setAttribute('height', size);
@@ -382,7 +391,7 @@ async function make() {
   try { const path = await invoke('make', { path: here.path, name: t('New folder') }); await refresh(); const one = here.things.find(o => o.item.path === path); if (one) { only(one); await pause(260); rename(one, true); } } catch (why) { say(t(why)); }
 }
 function rename(one, isNew) {
-  if (!one?.el || !here.path) return;
+  if (!one?.el || !here.path || one.item.fixed) return;
   const el = one.el.querySelector('.name'), was = one.item.name, dot = one.item.dir ? -1 : was.lastIndexOf('.');
   el.textContent = was; el.contentEditable = 'plaintext-only'; if (el.contentEditable !== 'plaintext-only') el.contentEditable = 'true';
   el.focus();
@@ -394,30 +403,28 @@ function rename(one, isNew) {
     el.removeAttribute('contenteditable'); el.textContent = keepIt && name ? name : was; room.focus({ preventScroll: true }); getSelection().removeAllRanges();
     if (!keepIt || !name || name === was) return one.folder?.wear(worn(one.item));
     try {
-      const path = await invoke('rename', { path: one.item.path, name }), old = one.item.path;
-      if (looks[old]) { looks[path] = looks[old]; delete looks[old]; }
+      const old = one.item.path, path = await invoke('rename', { path: old, name });
       one.item = { ...one.item, name, path };
       if (!isNew) told('Moved.', async () => { await invoke('put_back', { pairs: [[old, path]] }); }, true);
       refresh();
     } catch (why) { el.textContent = was; one.folder?.wear(worn(one.item)); shake(one); say(t(why)); }
   };
   // The icon follows the name while you are still typing it.
-  el.oninput = () => { if (one.folder && !looks[one.item.path]?.icon) { const icon = guess(el.textContent); if (icon !== one.folder.look.icon) { one.folder.wear({ ...one.folder.look, icon }); one.body.at.pop = .2; one.body.go({ pop: 1 }, { stiff: 420, loose: .42 }); } } };
+  el.oninput = () => { if (one.folder && !one.item.look?.icon) { const icon = guess(el.textContent); if (icon !== one.folder.look.icon) { one.folder.wear({ ...one.folder.look, icon }); one.body.at.pop = .2; one.body.go({ pop: 1 }, { stiff: 420, loose: .42 }); } } };
   el.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); done(true); } else if (e.key === 'Escape') done(false); };
   el.onblur = () => done(true);
 }
 
 // ---- what you can do with it
 const picked = () => visible().filter(one => chosen.has(one));
-const hold = cut => { board = { cut, paths: picked().map(one => one.item.path) }; for (const one of here.things) one.el?.classList.toggle('cut', cut && chosen.has(one)); invoke('hold', board).catch(() => {}); };
+const hold = cut => { if (!here.path || !chosen.size) return; board = { cut, paths: picked().map(one => one.item.path) }; for (const one of here.things) one.el?.classList.toggle('cut', cut && chosen.has(one)); invoke('hold', board).catch(() => {}); };
 async function paste() {
   if (!here.path) return;
   try {
-    const from = await invoke('held').catch(() => board), use = from?.paths?.length ? from : board;
+    const use = await invoke('held').catch(() => board);
     if (!use.paths.length) return;
-    const done = await invoke(use.cut ? 'move_to' : 'copy', { paths: use.paths, to: here.path });
-    if (use.cut) board = { cut: false, paths: [] };
-    told(use.cut ? 'Moved.' : 'Copied.', use.cut ? () => invoke('put_back', { pairs: done }) : () => invoke('trash', { paths: done.map(p => p[1]) }));
+    await bring(use.cut ? 'move_to' : 'copy', use.paths, here.path);
+    if (use.cut) { board = { cut: false, paths: [] }; invoke('hold', board); }
     refresh();
   } catch (why) { say(t(why)); }
 }
@@ -428,7 +435,7 @@ async function bin() {
   try { await invoke('trash', { paths }); told('Thrown away.', () => invoke('restore', { paths })); await pause(260); refresh(); } catch (why) { all.forEach(one => one.body.go({ ...one.slot, s: 1, o: 1 })); say(t(why)); }
 }
 let undo = null, quiet;
-const say = text => { toast.textContent = text; toast.classList.add('on'); clearTimeout(quiet); quiet = setTimeout(() => toast.classList.remove('on'), 3600); };
+const say = (text, stays) => { toast.textContent = text; toast.classList.add('on'); clearTimeout(quiet); if (!stays) quiet = setTimeout(() => toast.classList.remove('on'), 3600); };
 function told(text, back, silent) {
   undo = async () => { undo = null; try { await back(); say(t('Undone.')); refresh(); } catch (why) { say(t(why)); } };
   if (silent) return;
@@ -436,7 +443,7 @@ function told(text, back, silent) {
 }
 const close = () => { menu.hidden = true; };
 function offer(e, one) {
-  const choices = one ? [['Open', () => open(one)], one.item.dir && ['Make it yours', () => yours(one)], ...(here.path ? [['Rename', () => rename(one)], ['Copy', () => hold(false)], ['Cut', () => hold(true)], ['Throw away', bin]] : [])] : here.path ? [['Make a folder.', make], ['Paste', paste]] : [];
+  const choices = one ? [['Open', () => open(one)], one.item.dir && ['Make it yours', () => yours(one)], ...(here.path && !one.item.fixed ? [['Rename', () => rename(one)], ['Copy', () => hold(false)], ['Cut', () => hold(true)], ['Throw away', bin]] : [])] : here.path ? [['Make a folder.', make], ['Paste', paste]] : [];
   if (!choices.length) return;
   menu.replaceChildren(...choices.filter(Boolean).map(([text, go]) => { const b = document.createElement('button'); b.textContent = t(text).replace(/\.$/, ''); b.onclick = () => { close(); go(); }; return b; }));
   menu.hidden = true; void menu.offsetWidth; menu.hidden = false;

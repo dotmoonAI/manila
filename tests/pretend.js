@@ -10,17 +10,18 @@
     Documents: F({ Taxes: F({ 'x.pdf': f(1) }), Recipes: F({ 'x.txt': f(1) }, { look: col(47) }), 'Cover letter.docx': f(4e4), 'Plan.txt': f(900), 'Budget 2026.xlsx': f(3e4), 'Contract.pdf': f(2e5) }, { look: col(80) }),
     Music: F({ 'Demo.wav': f(5e7), 'Loop.mp3': f(3e6) }, { look: col(350) }), Videos: F({ 'Holiday.mp4': f(9e8) }, { look: col(28) }), Desktop: F({ 'todo.txt': f(200) }), Games: F({ 'x': f(1) }, { look: col(270, .55, .16) }), Projects: F({ Moonwalk: F({ 'x': f(1) }), Pallow: F({ 'x': f(1) }), 'notes.md': f(2000) }),
   });
-  const at = path => path.split('/').filter(Boolean).slice(1).reduce((d, k) => d?.kids?.[k], fs), base = '/sam', looks = {}, log = window.asked = [];
+  const at = path => path.split('/').filter(Boolean).slice(1).reduce((d, k) => d?.kids?.[k], fs), base = '/sam', log = window.asked = [];
   const item = (dir, name, i) => { const d = at(dir + '/' + name); return { name, path: dir + '/' + name, dir: !!d.dir, size: d.size ?? 0, time: now - i * 4000, look: d.look, full: d.dir ? Object.keys(d.kids).length > 0 : undefined }; };
   const cmd = {
-    start: () => ({ settings: { sort: 'folders' }, looks, portuguese: /[?&]pt/.test(location.search), open: null }),
+    start: () => ({ settings: { sort: 'folders' }, portuguese: /[?&]pt/.test(location.search), open: null }),
     list: ({ path }) => { if (!path) return { path: '', name: '', parts: [{ name: '', path: '' }], items: Object.keys(fs.kids).map((n, i) => item(base, n, i)) }; const d = at(path); if (!d) throw 'It’s gone.'; const bits = path.split('/').filter(Boolean).slice(1); return { path, name: bits.at(-1), look: d.look, parts: [{ name: '', path: '' }, ...bits.map((name, i) => ({ name, path: base + '/' + bits.slice(0, i + 1).join('/') }))], items: Object.keys(d.kids).map((n, i) => item(path, n, i)) }; },
     peek: ({ path }) => { const d = at(path), all = Object.keys(d.kids); return { full: all.length > 0, pictures: all.filter(n => d.kids[n].pic).slice(0, 3).map(n => ({ path: path + '/' + n, time: 1 })) }; },
     find: ({ path, text }) => { const out = [], go = (p, d) => { for (const [n, k] of Object.entries(d.kids ?? {})) { const q = p + '/' + n; if (n.toLowerCase().includes(text.toLowerCase())) out.push({ ...item(p, n, 1), where: p.split('/').pop() }); go(q, k); } }; go(path || base, path ? at(path) : fs); return out; },
     make: ({ path, name }) => { at(path).kids[name] = F({}); return path + '/' + name; },
     rename: ({ path, name }) => { const dir = path.slice(0, path.lastIndexOf('/')), d = at(dir), old = path.slice(dir.length + 1); if (d.kids[name]) throw 'There is already one with that name.'; d.kids[name] = d.kids[old]; delete d.kids[old]; return dir + '/' + name; },
-    move_to: ({ paths, to }) => paths.map(path => { const dir = path.slice(0, path.lastIndexOf('/')), n = path.slice(dir.length + 1); at(to).kids[n] = at(path); delete at(dir).kids[n]; return [path, to + '/' + n]; }),
-    copy: ({ paths, to }) => paths.map(path => { const n = path.split('/').pop(); at(to).kids[n] = at(path); return [path, to + '/' + n]; }),
+    move_to: ({ paths, to }) => ({ pairs: paths.map(path => { const dir = path.slice(0, path.lastIndexOf('/')), n = path.slice(dir.length + 1); at(to).kids[n] = at(path); delete at(dir).kids[n]; return [path, to + '/' + n]; }) }),
+    copy: ({ paths, to }) => ({ pairs: paths.map(path => { const n = path.split('/').pop(); at(to).kids[n] = at(path); return [path, to + '/' + n]; }) }),
+    wear: ({ path, look }) => { at(path).look = look; },
     trash: ({ paths }) => { for (const path of paths) { const dir = path.slice(0, path.lastIndexOf('/')); delete at(dir).kids[path.slice(dir.length + 1)]; } },
     put_back: ({ pairs }) => { for (const [a, b] of pairs) { const d = p => [at(p.slice(0, p.lastIndexOf('/'))).kids, p.split('/').pop()], [x, n] = d(b), [y, m] = d(a); y[m] = x[n]; delete x[n]; } },
   };

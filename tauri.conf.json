@@ -1,0 +1,14 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Manila",
+  "identifier": "com.dotmoon.manila",
+  "build": { "frontendDist": "ui" },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [],
+    "security": {
+      "csp": "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: thumb: http://thumb.localhost; connect-src 'self' ipc: http://ipc.localhost"
+    }
+  },
+  "bundle": { "active": true, "targets": ["deb", "appimage"], "category": "Utility", "shortDescription": "Folders that are yours.", "icon": ["icons/icon.png", "icons/icon.ico"] }
+}
