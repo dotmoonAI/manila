@@ -1,0 +1,11 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "installCommand": "",
+  "buildCommand": "node tools/site.mjs",
+  "outputDirectory": "site",
+  "cleanUrls": true,
+  "ignoreCommand": "git diff --quiet HEAD^ HEAD -- site ui tools/site.mjs vercel.json",
+  "redirects": [{ "source": "/", "destination": "https://dotmoon.vercel.app/manilla", "permanent": false }],
+  "rewrites": [{ "source": "/manilla", "destination": "/" }, { "source": "/manilla/:path*", "destination": "/:path*" }]
+}
