@@ -227,8 +227,6 @@ async function refresh() {
 }
 listen('changed', ({ payload }) => { if (payload === here?.path) refresh(); });
 listen('go', ({ payload }) => visit(payload));
-// Things from other programs, dropped in here.
-listen('tauri://drag-drop', ({ payload }) => { const paths = payload.paths ?? []; if (here?.path && paths.length) bring('copy', paths, here.path).then(refresh, why => say(t(why))); });
 
 async function open(one) {
   if (one.item.dir) {
@@ -318,18 +316,49 @@ function hover(e) {
 }
 
 // ---- carrying things into a folder
-function pick() { press.held = visible().filter(one => chosen.has(one)); for (const one of press.held) { one.held = true; one.show(); one.el.classList.add('held'); } }
+function pick() { if (press.one.folder) press.icon = paint(worn(press.one.item), 112); press.held = visible().filter(one => chosen.has(one)); for (const one of press.held) { one.held = true; one.show(); one.el.classList.add('held'); } }
 function carry(e) {
+  if (e.clientX < 0 || e.clientY < 0 || e.clientX >= innerWidth || e.clientY >= innerHeight) return away();
   press.held.forEach((one, i) => { const n = Math.min(i, 5); one.body.go({ x: e.clientX - 64 + n * 7, y: e.clientY + room.scrollTop - 74 - n * 6, s: .62, o: i > 5 ? 0 : 1 }, { stiff: 520 - n * 60, loose: .78 }); });
   const under = document.elementsFromPoint(e.clientX, e.clientY), one = under.map(el => el.closest?.('.thing')?.thing).find(o => o?.item.dir && !o.held) ?? null, crumb = under.find(el => el.path != null && el.closest('#crumbs')) ?? null;
   if (press.into !== one) { if (press.into) press.into.body.go({ open: 0, s: 1 }, { stiff: 300, loose: .5 }); press.into = one; one?.body.go({ open: 1.05, s: 1.1 }, { stiff: 340, loose: .42 }); }
   if (press.crumb !== crumb) { press.crumb?.classList.remove('over'); press.crumb = crumb; crumb?.classList.add('over'); }
   if (e.clientY > innerHeight - 50) room.scrollTop += 10; else if (e.clientY < 70 && !crumb) room.scrollTop -= 10;
 }
+/** Out of the window: from here the system carries them, to the desktop or into another program. */
+let out = null;
+async function away() {
+  const { held, icon, id, into, crumb } = press;
+  press = null; try { room.releasePointerCapture(id); } catch { /* It was let go already. */ }
+  crumb?.classList.remove('over'); into?.body.go({ open: 0, s: 1 }, { stiff: 300, loose: .5 });
+  for (const one of held) { one.held = false; one.body.go({ ...one.slot, s: .9, o: .35 }, { stiff: 200, loose: .8 }); }
+  out = { held, into: null }; const known = familiar();
+  try {
+    const pairs = await invoke('pull', { paths: held.map(one => one.item.path), png: await icon ?? null });
+    if (pairs.length) { told('It’s on your desktop.', () => invoke('put_back', { pairs })); await settle(known, pairs); }
+  } catch (why) { say(t(why)); }
+  out = null;
+  for (const one of held) { one.el?.classList.remove('held'); one.body.go({ ...one.slot, s: 1, o: 1 }, { stiff: 200, loose: .7 }); }
+  refresh();
+}
+const beneath = ({ x, y }) => document.elementsFromPoint(x / devicePixelRatio, y / devicePixelRatio).map(el => el.closest?.('.thing')?.thing).find(o => o?.item.dir && !out?.held.includes(o)) ?? null;
+let mouthful = null;
+const over = one => { if (one === mouthful) return; mouthful?.body.go({ open: 0, s: 1 }, { stiff: 300, loose: .5 }); mouthful = one; one?.body.go({ open: 1.05, s: 1.1 }, { stiff: 340, loose: .42 }); };
+listen('tauri://drag-over', ({ payload }) => over(beneath(payload.position)));
+listen('tauri://drag-leave', () => over(null));
+// Things from other programs, or your own that came back.
+listen('tauri://drag-drop', ({ payload }) => {
+  const paths = payload.paths ?? [], into = beneath(payload.position), to = into?.item.path ?? here?.path; over(null);
+  if (!to || !paths.length || out && !into) return;
+  bring(out ? 'move_to' : 'copy', paths, to).then(refresh, why => say(t(why)));
+});
+
 /** Moves or copies, and offers to undo it. */
-async function bring(how, paths, to) {
+async function bring(how, paths, to, text = how === 'copy' ? 'Copied.' : 'Moved.') {
+  const known = familiar();
   const slow = setTimeout(() => say(t(how === 'copy' ? 'Copying…' : 'Moving…'), true), 500), { pairs, trouble } = await invoke(how, { paths, to }).finally(() => clearTimeout(slow));
-  if (pairs.length) told(how === 'copy' ? 'Copied.' : 'Moved.', how === 'copy' ? () => invoke('trash', { paths: pairs.map(p => p[1]) }) : () => invoke('put_back', { pairs }), !!trouble);
+  if (to === start.desktop) settle(known, pairs);
+  if (pairs.length) told(text, how === 'copy' ? () => invoke('trash', { paths: pairs.map(p => p[1]) }) : () => invoke('put_back', { pairs }), !!trouble);
   if (trouble) say(t(trouble));
   return { pairs, trouble };
 }
@@ -355,7 +384,7 @@ async function drop(e, { held, into, crumb }) {
 
 // ---- making it yours
 async function yours(one) {
-  if (!one.item.dir || !one.folder) return;
+  if (!$('look').hidden || !one.item.dir || !one.folder) return;
   const { folder, item } = one, from = one.art, art = one.el.querySelector('.art'), was = { icon: worn(item).icon, color: worn(item).color };
   art.style.visibility = 'hidden'; clear();
   const { look: chosenLook, land } = await dress(folder, from, was, item.name);
@@ -366,7 +395,7 @@ async function yours(one) {
 }
 async function dressHero() {
   // While it still flies here, a click was meant for something else.
-  if (!stage || busy || performance.now() - stage.born < 450) return;
+  if (!$('look').hidden || !stage || busy || performance.now() - stage.born < 450) return;
   const { folder, body } = stage, from = folder.el.getBoundingClientRect(), mine = stage, was = folder.look;
   body.end();
   const { look: chosenLook, land } = await dress(folder, from, was, here.name);
@@ -380,10 +409,14 @@ function keep(thing, look) {
   // An icon it would get anyway isn't kept, so it still follows the name.
   thing.look = { icon: look.icon === guess(thing.name) ? undefined : look.icon, color: look.color };
   // The system gets a picture of it too, so it looks the same everywhere else.
-  paint(look).then(png => invoke('wear', { path: thing.path, look: thing.look, png })).catch(() => {});
+  wear(thing, look);
 }
-async function paint(look) {
-  const folder = new Folder(look), size = 256, svg = folder.el; svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg'); svg.setAttribute('viewBox', '-4 -9 128 128'); svg.setAttribute('width', size); svg.setAttribute('height', size);
+const wear = async (item, look = worn(item), bare = !look.icon && !look.color) => { try { await invoke('wear', { path: item.path, look: item.look ?? {}, png: bare ? null : await paint(look) }); } catch { /* It still wears it in here. */ } };
+/** What goes to the desktop looks there like it looks here, also when nobody chose anything for it. */
+async function settle(known, pairs) { for (const [from, to] of pairs) { const item = known.find(i => i.path === from); if (item?.dir) await wear({ ...item, path: to, name: to.split(/[\\/]/).pop() }, undefined, false); } }
+const familiar = () => [...here.things.map(one => one.item), ...board.items ?? []];
+async function paint(look, size = 256) {
+  const folder = new Folder(look), svg = folder.el; svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg'); svg.setAttribute('viewBox', '-4 -9 128 128'); svg.setAttribute('width', size); svg.setAttribute('height', size);
   const img = new Image(); img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(svg)); await img.decode();
   const c = document.createElement('canvas'); c.width = c.height = size; c.getContext('2d').drawImage(img, 0, 0, size, size);
   return c.toDataURL('image/png').split(',')[1];
@@ -408,8 +441,10 @@ function rename(one, isNew) {
     if (!keepIt || !name || name === was) return one.folder?.wear(worn(one.item));
     try {
       const old = one.item.path, path = await invoke('rename', { path: old, name });
-      one.item = { ...one.item, name, path };
-      if (!isNew) told('Moved.', async () => { await invoke('put_back', { pairs: [[old, path]] }); }, true);
+      const before = one.item; one.item = { ...one.item, name, path };
+      // A folder made in here looks the same everywhere from the start, and one with a look keeps up with its name.
+      if (one.item.dir && (isNew ? worn(one.item).icon : one.item.look)) wear(one.item);
+      if (!isNew) told('Moved.', async () => { await invoke('put_back', { pairs: [[old, path]] }); if (before.look) wear(before); }, true);
       refresh();
     } catch (why) { el.textContent = was; one.folder?.wear(worn(one.item)); shake(one); say(t(why)); }
   };
@@ -421,7 +456,7 @@ function rename(one, isNew) {
 
 // ---- what you can do with it
 const picked = () => visible().filter(one => chosen.has(one));
-const hold = cut => { if (!here.path || !chosen.size) return; board = { cut, paths: picked().map(one => one.item.path) }; for (const one of here.things) one.el?.classList.toggle('cut', cut && chosen.has(one)); invoke('hold', board).catch(() => {}); };
+const hold = cut => { if (!here.path || !chosen.size) return; board = { cut, paths: picked().map(one => one.item.path), items: picked().map(one => one.item) }; for (const one of here.things) one.el?.classList.toggle('cut', cut && chosen.has(one)); invoke('hold', board).catch(() => {}); };
 async function paste() {
   if (!here.path) return;
   try {
@@ -431,6 +466,12 @@ async function paste() {
     if (use.cut) { board = { cut: false, paths: [] }; invoke('hold', board); }
     refresh();
   } catch (why) { say(t(why)); }
+}
+async function toDesktop() {
+  const all = picked();
+  all.forEach((one, i) => one.body.go({ y: one.slot.y - 70, s: .5, o: 0 }, { wait: Math.min(i, 10) * 25, stiff: 200, loose: .9 }));
+  const back = () => all.forEach(one => one.body.go({ ...one.slot, s: 1, o: 1 }));
+  try { const [done] = await Promise.all([bring('move_to', all.map(one => one.item.path), start.desktop, 'It’s on your desktop.'), pause(260)]); if (done.trouble) back(); refresh(); } catch (why) { back(); say(t(why)); }
 }
 async function bin() {
   const all = picked(), paths = all.map(one => one.item.path);
@@ -447,7 +488,7 @@ function told(text, back, silent) {
 }
 const close = () => { menu.hidden = true; };
 function offer(e, one) {
-  const choices = one ? [['Open', () => open(one)], one.item.dir && ['Make it yours', () => yours(one)], ...(here.path && !one.item.fixed ? [['Rename', () => rename(one)], ['Copy', () => hold(false)], ['Cut', () => hold(true)], ['Throw away', bin]] : [])] : here.path ? [['Make a folder.', make], ['Paste', paste]] : [];
+  const choices = one ? [['Open', () => open(one)], one.item.dir && ['Make it yours', () => yours(one)], ...(here.path && !one.item.fixed ? [['Rename', () => rename(one)], ['Copy', () => hold(false)], ['Cut', () => hold(true)], start.desktop && here.path !== start.desktop && ['Put on the desktop', toDesktop], ['Throw away', bin]] : [])] : here.path ? [['Make a folder.', make], ['Paste', paste]] : [];
   if (!choices.length) return;
   menu.replaceChildren(...choices.filter(Boolean).map(([text, go]) => { const b = document.createElement('button'); b.textContent = t(text).replace(/\.$/, ''); b.onclick = () => { close(); go(); }; return b; }));
   menu.hidden = true; void menu.offsetWidth; menu.hidden = false;

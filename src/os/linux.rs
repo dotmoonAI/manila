@@ -1,5 +1,4 @@
-use crate::looks::Look;
-use gtk::{gdk, glib};
+use gtk::{gdk, glib, prelude::*};
 use std::{ffi::CString, fs, io, os::unix::{ffi::OsStrExt, fs::MetadataExt}, path::{Path, PathBuf}, process::{Command, Stdio}, time::UNIX_EPOCH};
 use tauri::{AppHandle, WebviewWindow};
 
@@ -47,17 +46,47 @@ pub fn open(path: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// Shows it in the other file managers too.
-pub fn wear(folder: &Path, look: &Look, png: &[u8], keep: &Path) -> io::Result<()> {
+/// The desktop knows a folder's icon by where the folder is, so a moved one has to be told again.
+pub const FORGETS: bool = true;
+pub fn draw(png: &[u8], file: &Path) -> io::Result<()> { let file = file.with_extension("png"); if file.exists() { Ok(()) } else { fs::write(file, png) } }
+/// Shows it on the desktop and in the other file managers too.
+pub fn wear(folder: &Path, icon: Option<&Path>) -> io::Result<()> {
+    let icon = icon.map(|i| i.with_extension("png"));
+    if std::env::var("XDG_CURRENT_DESKTOP").is_ok_and(|d| d.contains("KDE")) { plasma(folder, icon.as_deref())? }
     let mut gio = quiet("gio");
     gio.arg("set");
-    if look.icon.is_none() && look.color.is_none() { gio.args(["-t", "unset"]).arg(folder).arg("metadata::custom-icon"); }
-    else {
-        let file = keep.with_extension("png");
-        fs::write(&file, png)?;
-        gio.arg(folder).arg("metadata::custom-icon").arg(glib::filename_to_uri(&file, None).map_err(io::Error::other)?.as_str());
-    }
+    match icon {
+        None => gio.args(["-t", "unset"]).arg(folder).arg("metadata::custom-icon"),
+        Some(file) => gio.arg(folder).arg("metadata::custom-icon").arg(glib::filename_to_uri(&file, None).map_err(io::Error::other)?.as_str()),
+    };
     gio.status().map(drop)
+}
+/// KDE reads a small file in the folder. What else is in there stays.
+fn plasma(folder: &Path, icon: Option<&Path>) -> io::Result<()> {
+    const HEAD: &str = "[Desktop Entry]";
+    let file = folder.join(".directory");
+    let was = fs::read_to_string(&file).unwrap_or_default();
+    let mut lines: Vec<String> = was.lines().filter(|l| !l.starts_with("Icon=")).map(Into::into).collect();
+    if let Some(icon) = icon {
+        let at = lines.iter().position(|l| l.trim() == HEAD).unwrap_or_else(|| { lines.push(HEAD.into()); lines.len() - 1 });
+        lines.insert(at + 1, format!("Icon={}", icon.display()));
+    }
+    if lines.iter().all(|l| l.trim().is_empty() || l.trim() == HEAD) { return if file.exists() { fs::remove_file(file) } else { Ok(()) } }
+    fs::write(file, lines.join("\n") + "\n")
+}
+
+/// Hands things to whatever is under the mouse outside of the window.
+pub fn pull(window: &WebviewWindow, paths: Vec<PathBuf>, png: Option<Vec<u8>>, done: impl Fn() + 'static) {
+    let Ok(window) = window.gtk_window() else { return done() };
+    let targets = gtk::TargetList::new(&[gtk::TargetEntry::new("text/uri-list", gtk::TargetFlags::empty(), 0)]);
+    let uris: Vec<String> = paths.iter().filter_map(|p| glib::filename_to_uri(p, None).ok()).map(Into::into).collect();
+    let give = window.connect_drag_data_get(move |_, _, data, _, _| { data.set_uris(&uris.iter().map(String::as_str).collect::<Vec<_>>()); });
+    let end = std::rc::Rc::new(std::cell::Cell::new(None));
+    let (own, give) = (end.clone(), std::cell::Cell::new(Some(give)));
+    end.set(Some(window.connect_drag_end(move |window, _| { for id in [give.take(), own.take()].into_iter().flatten() { window.disconnect(id); } done(); })));
+    let Some(drag) = window.drag_begin_with_coordinates(&targets, gdk::DragAction::COPY | gdk::DragAction::MOVE, 1, None, -1, -1) else { return };
+    let loader = gtk::gdk_pixbuf::PixbufLoader::new();
+    if png.is_some_and(|png| loader.write(&png).is_ok()) && loader.close().is_ok() { if let Some(p) = loader.pixbuf() { drag.drag_set_icon_pixbuf(&p, p.width() / 2, p.height() * 3 / 5); } }
 }
 
 // ---------- the clipboard ----------

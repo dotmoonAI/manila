@@ -49,6 +49,7 @@ struct Part { name: String, path: PathBuf }
 struct Room { path: PathBuf, name: String, look: Option<Look>, parts: Vec<Part>, items: Vec<Thing> }
 
 impl App {
+    fn desktop(&self) -> Option<&PathBuf> { self.places.iter().find(|p| p.look.icon.as_deref() == Some("desktop")).map(|p| &p.path) }
     fn place(&self, path: &Path) -> Option<&Place> { self.places.iter().find(|p| p.path == path) }
     fn thing(&self, mut item: Item, looks: &mut Looks) -> Thing {
         if !item.dir { return Thing { item, look: None, fixed: false } }
@@ -63,7 +64,7 @@ fn dressed(own: Option<Look>, place: Option<&Place>) -> Option<Look> {
 }
 
 #[tauri::command]
-fn start(state: State<App>) -> Value { json!({ "settings": *state.settings.lock().unwrap(), "portuguese": state.portuguese, "open": state.open.lock().unwrap().take() }) }
+fn start(state: State<App>) -> Value { json!({ "settings": *state.settings.lock().unwrap(), "portuguese": state.portuguese, "open": state.open.lock().unwrap().take(), "desktop": state.desktop() }) }
 
 #[tauri::command]
 fn set(state: State<App>, name: String, value: Value) {
@@ -99,6 +100,9 @@ fn list(state: State<App>, path: PathBuf) -> Reply<Room> {
     let mut looks = state.looks.lock().unwrap();
     let look = dressed(looks.get(&path), state.place(&path));
     let items = found.into_iter().map(|i| state.thing(i, &mut looks)).collect();
+    let moved = std::mem::take(&mut looks.moved);
+    drop(looks);
+    again(&state, moved);
     Ok(Room { name: parts.last().unwrap().name.clone(), path, look, parts, items })
 }
 
@@ -123,36 +127,48 @@ fn make(path: PathBuf, name: String) -> Reply<PathBuf> { files::make(&path, &nam
 const FIXED: &str = "That one stays where it is.";
 fn free(state: &App, paths: &[PathBuf]) -> Reply<()> { if paths.iter().any(|p| state.place(p).is_some() || p.parent().is_none()) { Err(FIXED.into()) } else { Ok(()) } }
 
+/// Your looks go where the folders go, also for the rest of the system.
+fn follow(state: &App, pairs: &[(PathBuf, PathBuf)], stays: bool) { let worn = state.looks.lock().unwrap().follow(pairs, stays); again(state, worn) }
+fn again(state: &App, worn: Vec<looks::Worn>) {
+    if !os::FORGETS { return }
+    for (path, drawn) in worn { if let Some(drawn) = drawn { let _ = os::wear(&path, Some(&state.data.join("icons").join(drawn))); } }
+}
+
 #[tauri::command(async)]
 fn rename(state: State<App>, path: PathBuf, name: String) -> Reply<PathBuf> {
     free(&state, std::slice::from_ref(&path))?;
     let to = files::rename(&path, &name).map_err(words)?;
-    state.looks.lock().unwrap().follow(&[(path, to.clone())], false);
+    follow(&state, &[(path, to.clone())], false);
     Ok(to)
 }
 #[tauri::command(async)]
 fn move_to(state: State<App>, paths: Vec<PathBuf>, to: PathBuf) -> Reply<Done> {
     free(&state, &paths)?;
     let done = files::move_to(&paths, &to);
-    state.looks.lock().unwrap().follow(&done.pairs, false);
+    follow(&state, &done.pairs, false);
     Ok(done)
 }
 #[tauri::command(async)]
 fn copy(state: State<App>, paths: Vec<PathBuf>, to: PathBuf) -> Done {
     let done = files::copy(&paths, &to);
-    state.looks.lock().unwrap().follow(&done.pairs, true);
+    follow(&state, &done.pairs, true);
     done
 }
 #[tauri::command(async)]
 fn put_back(state: State<App>, pairs: Vec<(PathBuf, PathBuf)>) -> Reply<()> {
     let done = files::put_back(&pairs);
-    state.looks.lock().unwrap().follow(&done.pairs, false);
+    follow(&state, &done.pairs, false);
     done.trouble.map_or(Ok(()), Err)
 }
 #[tauri::command(async)]
 fn trash(state: State<App>, paths: Vec<PathBuf>) -> Reply<()> { free(&state, &paths)?; files::trash(&paths) }
 #[tauri::command(async)]
-fn restore(paths: Vec<PathBuf>) -> Reply<()> { files::restore(&paths) }
+fn restore(state: State<App>, paths: Vec<PathBuf>) -> Reply<()> {
+    files::restore(&paths)?;
+    let worn = state.looks.lock().unwrap().worn(&paths);
+    again(&state, worn);
+    Ok(())
+}
 
 #[tauri::command(async)]
 fn hold(app: AppHandle, cut: bool, paths: Vec<PathBuf>) { os::hold(&app, cut, paths) }
@@ -160,13 +176,37 @@ fn hold(app: AppHandle, cut: bool, paths: Vec<PathBuf>) { os::hold(&app, cut, pa
 fn held(app: AppHandle) -> Value { let (cut, paths) = os::held(&app); json!({ "cut": cut, "paths": paths }) }
 
 #[tauri::command(async)]
-fn wear(state: State<App>, path: PathBuf, look: Look, png: String) -> Reply<()> {
-    state.looks.lock().unwrap().set(&path, look.clone());
+fn wear(state: State<App>, path: PathBuf, look: Look, png: Option<String>) -> Reply<()> {
+    let Some(png) = png else { state.looks.lock().unwrap().set(&path, look, None); return os::wear(&path, None).map_err(words) };
     let icons = state.data.join("icons");
     let _ = fs::create_dir_all(&icons);
-    let name: String = Sha256::digest(path.to_string_lossy().as_bytes())[..8].iter().map(|b| format!("{b:02x}")).collect();
     let png = BASE64_STANDARD.decode(png).map_err(|_| "That didn’t work.")?;
-    os::wear(&path, &look, &png, &icons.join(name)).map_err(words)
+    // The same look is the same file, and a new look is a new one: systems remember icons by their file.
+    let name: String = Sha256::digest(&png)[..10].iter().map(|b| format!("{b:02x}")).collect();
+    state.looks.lock().unwrap().set(&path, look, Some(name.clone()));
+    let file = icons.join(name);
+    os::draw(&png, &file).and_then(|_| os::wear(&path, Some(&file))).map_err(words)
+}
+
+/// Takes things out of the window, to the desktop or into another program. Says what landed on the desktop.
+#[tauri::command(async)]
+fn pull(app: AppHandle, state: State<App>, paths: Vec<PathBuf>, png: Option<String>) -> Reply<Vec<(PathBuf, PathBuf)>> {
+    free(&state, &paths)?;
+    let was: Vec<_> = paths.iter().map(|p| (p.clone(), os::id(p))).collect();
+    let (tell, hear) = mpsc::channel();
+    let (handle, png) = (app.clone(), png.and_then(|p| BASE64_STANDARD.decode(p).ok()));
+    app.run_on_main_thread(move || if let Some(window) = handle.get_webview_window("main") { os::pull(&window, paths, png, move || { let _ = tell.send(()); }) }).map_err(|_| "That didn’t work.")?;
+    if hear.recv().is_err() { return Ok(vec![]) }
+    let Some(desktop) = state.desktop() else { return Ok(vec![]) };
+    let mut pairs = vec![];
+    // The other program moves them when it wants to, so it gets a moment.
+    for _ in 0..15 {
+        pairs = was.iter().filter_map(|(from, id)| { let to = desktop.join(from.file_name()?); (to != *from && id.is_some() && os::id(&to) == *id).then(|| (from.clone(), to)) }).collect();
+        if pairs.len() == was.len() { break }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    follow(&state, &pairs, false);
+    Ok(pairs)
 }
 
 /// Says when something in this folder changes, but not more than a few times a second.
@@ -244,7 +284,7 @@ fn main() {
                 if let Ok(reply) = reply { answer.respond(reply) }
             });
         })
-        .invoke_handler(tauri::generate_handler![start, set, list, peek, find, open, make, rename, move_to, copy, put_back, trash, restore, hold, held, wear, watch, shown])
+        .invoke_handler(tauri::generate_handler![start, set, list, peek, find, open, make, rename, move_to, copy, put_back, trash, restore, hold, held, wear, pull, watch, shown])
         .setup(|app| {
             let data = app.path().app_data_dir()?;
             fs::create_dir_all(&data)?;

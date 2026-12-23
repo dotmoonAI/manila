@@ -1,9 +1,8 @@
-use crate::looks::Look;
 use std::{fs, io, os::windows::{ffi::{OsStrExt, OsStringExt}, fs::MetadataExt}, path::{Path, PathBuf}, time::UNIX_EPOCH};
 use tauri::{AppHandle, WebviewWindow};
 use windows::{core::{w, HSTRING, PCWSTR}, Win32::{
     Foundation::*, Globalization::GetUserDefaultUILanguage, Storage::FileSystem::*,
-    System::{Com::*, DataExchange::*, Memory::*, Ole::{CF_HDROP, DROPEFFECT_COPY, DROPEFFECT_MOVE}, WindowsProgramming::WritePrivateProfileStringW},
+    System::{Com::*, DataExchange::*, Memory::*, Ole::{CF_HDROP, DROPEFFECT, DROPEFFECT_COPY, DROPEFFECT_LINK, DROPEFFECT_MOVE}, WindowsProgramming::WritePrivateProfileStringW},
     UI::{Shell::*, WindowsAndMessaging::SW_SHOWNORMAL},
 }};
 
@@ -71,24 +70,24 @@ pub fn open(path: &Path) -> Result<(), String> {
     }).join().ok().filter(|ok| *ok).map(drop).ok_or_else(|| "That didn’t work.".into())
 }
 
-/// Shows it in the Explorer too. What else is in the folder's desktop.ini stays.
-pub fn wear(folder: &Path, look: &Look, png: &[u8], keep: &Path) -> io::Result<()> {
+/// Here the folder itself says what it wears, so it keeps it when it is moved.
+pub const FORGETS: bool = false;
+pub fn draw(png: &[u8], file: &Path) -> io::Result<()> {
+    let file = file.with_extension("ico");
+    if file.exists() { return Ok(()) }
+    let picture = image::load_from_memory(png).map_err(io::Error::other)?;
+    let frames = [256u32, 64, 48, 32, 16].map(|s| image::codecs::ico::IcoFrame::as_png(&picture.resize_exact(s, s, image::imageops::FilterType::Lanczos3).to_rgba8(), s, s, image::ExtendedColorType::Rgba8)).into_iter().collect::<Result<Vec<_>, _>>().map_err(io::Error::other)?;
+    image::codecs::ico::IcoEncoder::new(fs::File::create(&file)?).encode_images(&frames).map_err(io::Error::other)
+}
+/// Shows it on the desktop and in the Explorer too. What else is in the folder's desktop.ini stays.
+pub fn wear(folder: &Path, icon: Option<&Path>) -> io::Result<()> {
     let ini = folder.join("desktop.ini");
-    let bare = look.icon.is_none() && look.color.is_none();
-    if bare && !ini.exists() { return Ok(()) }
-    let icon = if bare { None } else {
-        let picture = image::load_from_memory(png).map_err(io::Error::other)?;
-        // Windows remembers icons by their file, so every look gets a new one.
-        let file = keep.with_file_name(format!("{}-{:x}.ico", keep.file_name().unwrap_or_default().to_string_lossy(), std::time::SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs()));
-        let frames = [256u32, 64, 48, 32, 16].map(|s| image::codecs::ico::IcoFrame::as_png(&picture.resize_exact(s, s, image::imageops::FilterType::Lanczos3).to_rgba8(), s, s, image::ExtendedColorType::Rgba8)).into_iter().collect::<Result<Vec<_>, _>>().map_err(io::Error::other)?;
-        image::codecs::ico::IcoEncoder::new(fs::File::create(&file)?).encode_images(&frames).map_err(io::Error::other)?;
-        Some(format!("{},0", file.display()))
-    };
-    if icon.is_some() && !ini.exists() {
+    if !ini.exists() {
+        if icon.is_none() { return Ok(()) }
         // With this at the start Windows writes the file in a way that knows every letter.
         fs::write(&ini, [0xff, 0xfe])?;
     }
-    let value = icon.map(HSTRING::from);
+    let value = icon.map(|i| HSTRING::from(format!("{},0", i.with_extension("ico").display())));
     unsafe {
         let _ = SetFileAttributesW(&wide(&ini), FILE_ATTRIBUTE_NORMAL);
         let wrote = WritePrivateProfileStringW(w!(".ShellClassInfo"), w!("IconResource"), value.as_ref().map_or(PCWSTR::null(), |v| PCWSTR(v.as_ptr())), &wide(&ini));
@@ -101,6 +100,21 @@ pub fn wear(folder: &Path, look: &Look, png: &[u8], keep: &Path) -> io::Result<(
         SHChangeNotify(SHCNE_UPDATEITEM, SHCNF_PATHW, Some(path.as_ptr().cast()), None);
     }
     Ok(())
+}
+
+/// Hands things to whatever is under the mouse outside of the window. This only comes back when they are let go.
+pub fn pull(window: &WebviewWindow, paths: Vec<PathBuf>, _: Option<Vec<u8>>, done: impl Fn() + 'static) {
+    unsafe {
+        let ids: Vec<_> = paths.iter().map(|p| ILCreateFromPathW(&wide(p)) as *const Common::ITEMIDLIST).filter(|id| !id.is_null()).collect();
+        // Windows draws them under the mouse by itself, with the look they have.
+        let go = || -> windows::core::Result<DROPEFFECT> {
+            let things: IDataObject = SHCreateShellItemArrayFromIDLists(&ids)?.BindToHandler(None, &BHID_DataObject)?;
+            SHDoDragDrop(window.hwnd().ok().map(|h| HWND(h.0)), &things, None, DROPEFFECT_COPY | DROPEFFECT_MOVE | DROPEFFECT_LINK)
+        };
+        let _ = go();
+        for id in ids { ILFree(Some(id)); }
+    }
+    done();
 }
 
 // ---------- the clipboard ----------

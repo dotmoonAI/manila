@@ -4,7 +4,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { connect } from 'node:net';
 import { homedir, tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { crc32, deflateSync } from 'node:zlib';
 
 const win = process.platform === 'win32', app = process.argv[2], PICTURES = process.env.PICTURES || 'tests/pictures', wait = ms => new Promise(r => setTimeout(r, ms));
@@ -23,7 +23,8 @@ if (!win) {
   for (const d of ['Downloads', 'Desktop', 'Documents', 'Pictures', 'Music', 'Videos', '.config', '.local/share']) mkdirSync(join(home, d), { recursive: true });
   writeFileSync(join(home, '.config/user-dirs.dirs'), [['DOWNLOAD', 'Downloads'], ['DESKTOP', 'Desktop'], ['DOCUMENTS', 'Documents'], ['PICTURES', 'Pictures'], ['MUSIC', 'Music'], ['VIDEOS', 'Videos']].map(([k, v]) => `XDG_${k}_DIR="$HOME/${v}"\n`).join(''));
 }
-rmSync(base, { recursive: true, force: true });
+const desktop = join(home, 'Desktop'), hand = (...a) => String(execFileSync('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'tests/hand.ps1', ...a.map(String)])).trim();
+rmSync(base, { recursive: true, force: true }); for (const n of ['Journey', 'Praia']) rmSync(join(desktop, n), { recursive: true, force: true });
 for (const d of ['Trip/Deep/Deeper', 'Empty', 'Lots']) mkdirSync(join(base, d), { recursive: true });
 const photos = { 'Dawn.png': [240, 150, 110], 'Field.png': [120, 170, 110], 'Night.png': [40, 60, 110], 'Sea.png': [70, 150, 190] };
 for (const [name, color] of Object.entries(photos)) writeFileSync(join(base, name), png(480, 320, color));
@@ -65,7 +66,7 @@ const picture = async name => { if (win) writeFileSync(join(PICTURES, name + '.p
 
 // ---- what is on the page
 const names = () => inside(`return app.here.order.filter(o=>!o.gone).map(o=>o.item.name)`), title = () => inside(`return document.getElementById('title').textContent`), says = () => inside(`return document.getElementById('says').textContent`), toast = () => inside(`const t=document.getElementById('toast');return t.classList.contains('on')?t.textContent:''`);
-const calm = async () => { let was; await until('it is still', async () => { const now = await inside(`return JSON.stringify(app.here.order.filter(o=>o.el).map(o=>[o.body.at.x,o.body.at.y,o.body.at.s].map(v=>Math.round(v*10))).concat([...document.querySelectorAll('#hero>*,.layer.old')].map(e=>e.outerHTML.slice(0,400))))`), same = now === was; was = now; if (!same) await wait(70); return same; }); };
+const calm = async () => { let was, still = 0; await until('it is still', async () => { const now = await inside(`return JSON.stringify(app.here.order.filter(o=>o.el).map(o=>[o.body.at.x,o.body.at.y,o.body.at.s].map(v=>Math.round(v*10))).concat([...document.querySelectorAll('#hero>*,.layer.old')].map(e=>e.outerHTML.slice(0,400))))`), same = now === was && !now.includes('layer old'); was = now; still = same ? still + 1 : 0; if (still < 3) await wait(45); return still >= 3; }); };
 const spot = async name => { await calm(); return until(`${name} is there`, () => inside(`const o=app.here.order.find(o=>o.item.name===${JSON.stringify(name)}&&!o.gone);if(!o?.el)return null;const r=o.el.querySelector('.art').getBoundingClientRect();return[r.left+r.width/2,r.top+r.height*.6]`)); };
 const button = async (where, text) => until(`${text} can be pressed`, () => inside(`const b=[...document.querySelectorAll(${JSON.stringify(where + ' button')})].find(b=>b.textContent===${JSON.stringify(text)});if(!b||!b.offsetParent)return null;const r=b.getBoundingClientRect();return r.width?[r.left+r.width/2,r.top+r.height/2]:null`));
 const enter = async name => { await click(await spot(name), { twice: true }); await until(`inside ${name}`, async () => await title() === name); await calm(); };
@@ -81,7 +82,8 @@ const is = (a, b, what = '') => { if (JSON.stringify(a) !== JSON.stringify(b)) t
 const begun = Date.now(), manila = spawn(app, [], { stdio: 'inherit', env }); let ended = false; manila.on('exit', () => { ended = true; });
 const film = !win && process.env.FILM && spawn('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'x11grab', '-framerate', '30', '-video_size', '1280x800', '-i', process.env.DISPLAY, '-c:v', 'libx264', '-qp', '16', '-preset', 'ultrafast', process.env.FILM], { stdio: ['pipe', 'inherit', 'inherit'] });
 await until('it opens', () => inside('return !!window.app'), 25000); console.log('       open after', Date.now() - begun, 'ms');
-if (!win) { const id = await until('its window', () => x('search', '--onlyvisible', '--name', '^Manila$').split('\n')[0]); x('windowfocus', id); const g = x('getwindowgeometry', '--shell', id); corner = [+g.match(/X=(-?\d+)/)[1], +g.match(/Y=(-?\d+)/)[1]]; }
+let id; const desk = !win && spawn(process.env.PYTHON || '/usr/bin/python3', ['tests/desk.py', desktop], { env, stdio: 'ignore' });
+if (!win) { await wait(300); id = await until('its window', () => x('search', '--onlyvisible', '--name', '^Manila$').split('\n')[0]); x('windowfocus', id); const g = x('getwindowgeometry', '--shell', id); corner = [+g.match(/X=(-?\d+)/)[1], +g.match(/Y=(-?\d+)/)[1]]; }
 await wait(700);
 
 console.log('       memory', memory());
@@ -104,7 +106,27 @@ await step('make it yours', async () => {
   const w = await inside(`const r=document.getElementById('wave').getBoundingClientRect();return[r.left+r.width*.62,r.bottom-r.height*.12]`); await move(...w, 12); await wait(500); await picture('6-yours'); await down(); await wait(40); await up(); await wait(200); await key('Return');
   const look = await until('it wears it', () => inside(`const o=app.here.order.find(o=>o.item.name==='Trip');return o.item.look?.icon&&o.item.look?.color&&document.getElementById('look').hidden&&o.folder?.look`)); await calm(); await picture('7-worn'); worn = look;
 });
+await step('two clicks on the big one open it once', async () => { const small = () => inside(`const r=document.querySelector('#hero svg')?.getBoundingClientRect();return !!r&&document.getElementById('look').hidden&&r.width<200&&r.top<200`); await click(await until('the big one', () => inside(`const r=document.querySelector('#hero svg').getBoundingClientRect();return[r.left+r.width/2,r.top+r.height*.7]`)), { twice: true }); await wait(500); await key('Escape'); await until('it is back in its place', small); await calm(); });
 await step('it keeps it when another program moves it', async () => { await wait(400); renameSync(join(base, 'Trip'), join(base, 'Journey')); await until('the new name', async () => (await names()).includes('Journey')); const look = await until('its look', () => inside(`return app.here.order.find(o=>o.item.name==='Journey')?.item.look`)); is([look.icon, look.color], [worn.icon, worn.color]); });
+/** What the system shows for this folder: the file of its icon, and on Windows also the color it really draws. */
+const wears = path => {
+  if (!win) { const file = String(execFileSync('gio', ['info', '-a', 'metadata::custom-icon', path], { env })).match(/custom-icon: file:\/\/(\S+)/)?.[1]; return file && existsSync(decodeURIComponent(file)) ? file : null; }
+  try { return readFileSync(join(path, 'desktop.ini'), 'utf16le').match(/IconResource=(.*),0/)?.[1] ?? null; } catch { return null; }
+};
+await step('the system shows its look too', async () => { const file = await until('an icon', () => wears(join(base, 'Journey'))); if (win) { const [r, , b] = hand('icon', join(base, 'Journey'), resolve(PICTURES, 'icon.png')).split(' ').map(Number); if (b < r + 40) throw new Error(`Windows shows ${r} ${b}`); } });
+await step('put it on the desktop', async () => { const before = wears(join(base, 'Journey')); await click(await spot('Journey'), { right: true }); await click(await button('#menu', 'Put on the desktop')); await until('it is there', () => existsSync(join(desktop, 'Journey')) && !has('Journey')); await until('with its look', () => wears(join(desktop, 'Journey')) === before); await wait(500); await picture('7-desktop'); });
+await step('and back, still with its look', async () => { await key('ctrl+z'); await until('back', () => has('Journey')); await until('its look', () => wears(join(base, 'Journey'))); await spot('Journey'); });
+await step('one nobody dressed looks the same on the desktop', async () => { await key('ctrl+shift+n'); await until('it asks for a name', () => inside(`return document.activeElement.isContentEditable`)); await type('Praia'); await key('Return'); await until('an umbrella', () => wears(join(base, 'Praia'))); });
+await step('drag it out of the window', async () => {
+  let to = [1130, 560];
+  if (win) { hand('alone', manila.pid); await wait(900); } else { x('windowsize', id, 900, 700); x('windowmove', id, 0, 0); corner = [0, 0]; await wait(700); }
+  await inside(`document.getElementById('room').scrollTop=0`); const from = await spot('Praia');
+  if (win) { const [l, t, k] = await inside(`return [screenX, screenY, devicePixelRatio]`); hand('drag', Math.round((l + from[0]) * k), Math.round((t + from[1]) * k), 840, 380); }
+  else { await move(...from); await down(); await move(from[0] + 14, from[1] + 6, 3); await move(...to, 24); await wait(300); await picture('7-dragging'); await up(); }
+  await until('it is on the desktop', () => existsSync(join(desktop, 'Praia')) && !has('Praia')); await until('with its look', () => wears(join(desktop, 'Praia'))); await until('it says so', async () => (await toast()).startsWith('It’s on your desktop.')); await wait(700);
+  if (win) hand('picture', resolve(PICTURES, '7-dropped.png')); else await picture('7-dropped');
+});
+await step('undo brings that back too', async () => { await key('ctrl+z'); await until('back', () => has('Praia') && !existsSync(join(desktop, 'Praia'))); await spot('Praia'); if (!win) { x('windowsize', id, 1180, 760); x('windowmove', id, 50, 20); corner = [50, 20]; await wait(500); } });
 await step('something new shows up by itself', async () => { writeFileSync(join(base, 'Fresh.txt'), 'x'); await spot('Fresh.txt'); rmSync(join(base, 'Fresh.txt')); await until('and leaves', async () => !(await names()).includes('Fresh.txt')); });
 await step('just type to find', async () => { await click([4, 300]); await type('treas'); await until('something deep', async () => (await names()).includes('treasure map.txt')); await picture('8-find'); await key('Escape'); await until('everything again', async () => (await names()).length >= 9); await type('cafe'); await until('without the accent', async () => is(await names(), ['Café à noite.txt']) === undefined); await key('Escape'); await wait(300); });
 await step('an empty one says so', async () => { await enter('Empty'); is((await says()).startsWith('Nothing in here yet.'), true, await says()); await wait(200); await key('BackSpace'); await until('back', async () => await title() === 'Manila test'); await calm(); });
@@ -114,5 +136,5 @@ await step('home by the path at the top', async () => { await wait(300); await c
 await step('nothing crashed', async () => { if (ended) throw new Error('it closed'); console.log('       memory', memory()); });
 
 if (film) { film.stdin.write('q'); await new Promise(r => film.on('exit', r)); }
-manila.kill(); page?.close(); rmSync(win ? base : home, { recursive: true, force: true });
+desk && desk.kill(); manila.kill(); page?.close(); rmSync(win ? base : home, { recursive: true, force: true });
 console.log(bad ? `${bad} went wrong` : 'All good'); process.exit(bad ? 1 : 0);
