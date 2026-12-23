@@ -11,12 +11,15 @@ public static class Hand {
     [DllImport("user32")] public static extern bool ShowWindow(IntPtr window, int how);
     [DllImport("user32")] public static extern bool SetForegroundWindow(IntPtr window);
     [DllImport("user32")] public static extern int GetSystemMetrics(int what);
+    [DllImport("user32")] public static extern bool SystemParametersInfo(uint what, uint n, IntPtr on, uint how);
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] public struct Info { public IntPtr icon; public int index; public uint marks; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)] public string name; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 80)] public string type; }
     [DllImport("shell32", CharSet = CharSet.Unicode)] public static extern IntPtr SHGetFileInfo(string path, uint marks, ref Info info, uint size, uint what);
 }
 '@
 [void][Hand]::SetProcessDPIAware()
 switch ($do) {
+    # A server has its animations off, and then there is nothing to see.
+    'lively' { [Hand]::SystemParametersInfo(0x1043, 0, [IntPtr]1, 3) }
     # Only the desktop and this window, at the left.
     'alone' { $w = (Get-Process -Id $a).MainWindowHandle; (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep -m 700; [void][Hand]::ShowWindow($w, 9); [void][Hand]::MoveWindow($w, 0, 0, 620, 600, $true); [void][Hand]::SetForegroundWindow($w); Start-Sleep -m 500; "$w on $([Hand]::GetSystemMetrics(0)) by $([Hand]::GetSystemMetrics(1))" }
     'drag' {

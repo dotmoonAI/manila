@@ -95,6 +95,7 @@ let asks = '', left = 0; createServer((ask, answer) => {
 }).listen(SERVER, '127.0.0.1').unref();
 // A phone in the same house, that catches what is thrown at it.
 const friends = new Map(), mobile = { me: 'a phone', friends, meet: true, yes: see => { mobile.see = see; return new Promise(yes => { mobile.sure = yes; }); } }, lines = [], other = await phone(mobile, line => lines.push(line)), sure = () => lines.findLast(l => l.sure && !l.closed); env.MANILLA_NEAR = `127.0.0.1:${other.port}`;
+if (win && process.env.CI) console.log('       animations on:', hand('lively'));
 const begun = Date.now(), manilla = spawn(exe, [], { stdio: 'inherit', env }); let ended = false; manilla.on('exit', () => { ended = true; });
 const film = !win && process.env.FILM && spawn('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'x11grab', '-framerate', '30', '-video_size', '1280x800', '-i', process.env.DISPLAY, '-c:v', 'libx264', '-qp', '16', '-preset', 'ultrafast', process.env.FILM], { stdio: ['pipe', 'inherit', 'inherit'] });
 await until('it opens', () => inside('return !!window.app'), 25000); console.log('       open after', Date.now() - begun, 'ms');
@@ -139,6 +140,7 @@ await step('it finds a phone, and they get to know each other', async () => {
   await until('they know each other', () => inside("return document.getElementById('meet').dataset.at==='near'")); await wait(1500); await picture('8-near'); await key('Escape'); await until('back', () => inside("return !document.getElementById('meet')")); mobile.meet = false; mobile.yes = () => { throw new Error('it asked again'); };
 });
 await step('flick a picture to the phone', async () => {
+  if (win && process.env.CI) is(await inside("return matchMedia('(prefers-reduced-motion: reduce)').matches"), false, 'animations are on');
   const [a, b] = await spot('Dawn.png'); await move(a, b); await down(); await move(a - 60, b + 40, 6); await wait(300); await until('the phone looks in', () => inside("return !document.getElementById('pal').hidden")); await picture('9-looks-in'); await move(a + 240, b + 50, 5); await up(); await wait(1000); await picture('9-dance');
   await until('it is there', () => sure()?.caught.length === 1, 8000); is(sure().caught[0].files[0].equals(readFileSync(join(base, 'Dawn.png'))), true, 'the same picture'); await until('it says so', async () => (await toast()).startsWith('It’s on your phone.'), 8000); is(has('Dawn.png'), true); await spot('Dawn.png');
 });
