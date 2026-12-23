@@ -203,9 +203,10 @@ fn wears(look: &Look) -> String {
 }
 const HUES: [&str; 12] = ["pink", "red", "orange", "yellow", "lime", "green", "mint", "teal", "sky", "blue", "purple", "purple"];
 fn size(bytes: u64) -> String { let mut n = bytes as f64; for unit in ["B", "KB", "MB", "GB"] { if n < 1000.0 { return if unit == "B" { format!("{n} B") } else { format!("{n:.1} {unit}") } } n /= 1024.0 } format!("{n:.1} TB") }
-fn ago(ms: u64) -> String {
-    let now = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64);
-    match now.saturating_sub(ms) / 86_400_000 { 0 => "today".into(), 1 => "yesterday".into(), n if n < 60 => format!("{n} days ago"), n if n < 730 => format!("{} months ago", n / 30), n => format!("{} years ago", n / 365) }
+/// How long ago that was, from the seconds that files keep.
+fn ago(time: u64) -> String {
+    let now = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+    match now.saturating_sub(time) / 86_400 { 0 => "today".into(), 1 => "yesterday".into(), n if n < 60 => format!("{n} days ago"), n if n < 730 => format!("{} months ago", n / 30), n => format!("{} years ago", n / 365) }
 }
 
 // ---------- the app's side ----------
@@ -256,6 +257,8 @@ pub fn listen(app: &AppHandle) -> Reply<()> {
     Ok(())
 }
 fn note(data: &Path, token: &str) -> Reply<()> {
+    // Moonwalk opens the app from here when it is closed.
+    if let Ok(me) = std::env::current_exe() { let _ = fs::write(data.join("home.txt"), me.to_string_lossy().as_bytes()); }
     let file = data.join(NOTE);
     let _ = fs::remove_file(&file);
     let mut open = fs::OpenOptions::new(); open.write(true).create_new(true);
@@ -347,6 +350,14 @@ mod tests {
     use super::*;
     fn say(method: &str, params: Value) -> Value { reply(&json!({ "jsonrpc": "2.0", "id": 7, "method": method, "params": params }), |tool, _| if tool == "look" { Ok("here".into()) } else { Err("no".into()) }).unwrap() }
 
+    #[test]
+    fn knows_how_old_things_are() {
+        let file = std::env::temp_dir().join(format!("manilla-age-{}", std::process::id()));
+        fs::create_dir_all(&file).unwrap(); fs::write(file.join("new.txt"), "x").unwrap();
+        let time = files::list(&file).unwrap()[0].time;
+        fs::remove_dir_all(&file).unwrap();
+        assert_eq!((ago(time), ago(time - 86_400), ago(time - 40 * 86_400), ago(time - 3 * 366 * 86_400)), ("today".into(), "yesterday".into(), "40 days ago".into(), "3 years ago".into()));
+    }
     #[test]
     fn speaks_the_protocol() {
         for (asked, gets) in [("2024-11-05", "2024-11-05"), ("2025-11-25", "2025-11-25"), ("1999-01-01", VERSIONS[0])] { assert_eq!(say("initialize", json!({ "protocolVersion": asked }))["result"]["protocolVersion"], gets) }
