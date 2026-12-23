@@ -1,0 +1,118 @@
+// Uses the real app the way a person would, on real files.
+//   xvfb-run dbus-run-session -- node tests/drive.mjs target/debug/manila
+import { execFileSync, spawn } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { connect } from 'node:net';
+import { homedir, tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { crc32, deflateSync } from 'node:zlib';
+
+const win = process.platform === 'win32', app = process.argv[2], PICTURES = process.env.PICTURES || 'tests/pictures', wait = ms => new Promise(r => setTimeout(r, ms));
+mkdirSync(PICTURES, { recursive: true });
+/** A picture of a hill at night, in one color. */
+const png = (w, h, [r, g, b]) => {
+  const rows = Buffer.concat(Array.from({ length: h }, (_, y) => Buffer.concat([Buffer.of(0), Buffer.concat(Array.from({ length: w }, (_, x) => { const sun = Math.hypot(x - w * .7, y - h * .35) < h * .14, hill = y > h * .7 + Math.sin(x / w * 5) * h * .12; return Buffer.from(sun ? [255, 244, 214] : hill ? [r >> 1, g >> 1, b >> 1] : [r, g, b]); }))])));
+  const part = (kind, data) => { const body = Buffer.concat([Buffer.from(kind), data]), n = Buffer.alloc(4), c = Buffer.alloc(4); n.writeUInt32BE(data.length); c.writeUInt32BE(crc32(body)); return Buffer.concat([n, body, c]); };
+  const head = Buffer.alloc(13); head.writeUInt32BE(w, 0); head.writeUInt32BE(h, 4); head.set([8, 2, 0, 0, 0], 8);
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), part('IHDR', head), part('IDAT', deflateSync(rows)), part('IEND', Buffer.alloc(0))]);
+};
+// A home of its own, so nothing of yours is touched. Windows doesn't let its folders be moved for one app, so there it is one new folder.
+const home = win ? homedir() : mkdtempSync(join(tmpdir(), 'manila-')), docs = join(home, 'Documents'), base = join(docs, 'Manila test');
+const env = { ...process.env, ...(win ? {} : { HOME: home, XDG_DATA_HOME: join(home, '.local/share'), XDG_CONFIG_HOME: join(home, '.config'), XDG_CACHE_HOME: join(home, '.cache'), LANG: process.env.LOOK_LANG || 'en_US.UTF-8', LC_ALL: '' }) };
+if (!win) {
+  for (const d of ['Downloads', 'Desktop', 'Documents', 'Pictures', 'Music', 'Videos', '.config', '.local/share']) mkdirSync(join(home, d), { recursive: true });
+  writeFileSync(join(home, '.config/user-dirs.dirs'), [['DOWNLOAD', 'Downloads'], ['DESKTOP', 'Desktop'], ['DOCUMENTS', 'Documents'], ['PICTURES', 'Pictures'], ['MUSIC', 'Music'], ['VIDEOS', 'Videos']].map(([k, v]) => `XDG_${k}_DIR="$HOME/${v}"\n`).join(''));
+}
+rmSync(base, { recursive: true, force: true });
+for (const d of ['Trip/Deep/Deeper', 'Empty', 'Lots']) mkdirSync(join(base, d), { recursive: true });
+const photos = { 'Dawn.png': [240, 150, 110], 'Field.png': [120, 170, 110], 'Night.png': [40, 60, 110], 'Sea.png': [70, 150, 190] };
+for (const [name, color] of Object.entries(photos)) writeFileSync(join(base, name), png(480, 320, color));
+writeFileSync(join(base, 'Letter.txt'), 'hello'); writeFileSync(join(base, 'Café à noite.txt'), 'olá'); writeFileSync(join(base, '.secret'), 'x'); writeFileSync(join(base, 'broken.png'), 'not a picture');
+writeFileSync(join(base, 'Trip/Deep/Deeper/treasure map.txt'), 'x'); writeFileSync(join(base, 'Trip/Boat.png'), png(300, 200, [200, 90, 90]));
+for (let i = 0; i < 4000; i++) writeFileSync(join(base, 'Lots', `Note ${i + 1}.txt`), '');
+
+const x = (...a) => String(execFileSync('xdotool', a.map(String))).trim();
+let page, asked = 0, at = [0, 0]; const waiting = new Map();
+const cdp = async (method, params) => {
+  if (page?.readyState !== 1) {
+    const tab = (await (await fetch('http://127.0.0.1:9222/json')).json()).find(t => t.type === 'page' && t.url.includes('tauri')); page = new WebSocket(tab.webSocketDebuggerUrl);
+    await new Promise((yes, no) => { page.onopen = yes; page.onerror = no; }); page.onmessage = ({ data }) => { const m = JSON.parse(data); waiting.get(m.id)?.(m); };
+  }
+  const id = ++asked; return (await new Promise(yes => { waiting.set(id, yes); page.send(JSON.stringify({ id, method, params })); })).result;
+};
+const inside = async code => {
+  if (win) { const r = await cdp('Runtime.evaluate', { expression: `(async()=>{${code}\n})()`, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description); return r.result.value; }
+  return new Promise((yes, no) => { const line = connect(9222, '127.0.0.1', () => line.end(code)); let said = ''; line.on('data', d => said += d).on('error', no).on('end', () => { try { const a = JSON.parse(said); a?.error ? no(new Error(a.error)) : yes(a?.ok); } catch { no(new Error('no answer: ' + said)); } }); });
+};
+const until = async (what, ask, ms = 5000) => { const from = Date.now(); let last; for (;;) { let got; try { got = await ask(); } catch (e) { last = e.message; } if (got) return got; if (Date.now() - from > ms) throw new Error(`never happened: ${what} ${last ?? ''}`); await wait(40); } };
+
+// ---- a hand
+let corner = [0, 0], buttons = 0;
+const mouse = (type, more = {}) => cdp('Input.dispatchMouseEvent', { type, x: at[0], y: at[1], button: buttons === 2 ? 'right' : buttons ? 'left' : 'none', buttons, ...more });
+const move = async (px, py, steps = 1) => { const [a, b] = at; for (let i = 1; i <= steps; i++) { at = [Math.round(a + (px - a) * i / steps), Math.round(b + (py - b) * i / steps)]; if (win) await mouse('mouseMoved'); else x('mousemove', corner[0] + at[0], corner[1] + at[1]); await wait(16); } };
+const down = async (right, n = 1) => { buttons = right ? 2 : 1; if (win) await mouse('mousePressed', { clickCount: n, modifiers: ctrl ? 2 : 0 }); else x('mousedown', right ? 3 : 1); };
+const up = async (right, n = 1) => { if (win) { await mouse('mouseReleased', { clickCount: n, modifiers: ctrl ? 2 : 0 }); } else x('mouseup', right ? 3 : 1); buttons = 0; };
+let ctrl = false;
+const click = async ([px, py], { right = false, twice = false, withCtrl = false } = {}) => { await move(px, py); await wait(30); if (withCtrl) { ctrl = true; if (!win) x('keydown', 'ctrl'); } for (let n = 1; n <= (twice ? 2 : 1); n++) { await down(right, n); await wait(25); await up(right, n); await wait(45); } if (withCtrl) { ctrl = false; if (!win) x('keyup', 'ctrl'); } };
+const CODES = { Return: ['Enter', 13], Escape: ['Escape', 27], Delete: ['Delete', 46], BackSpace: ['Backspace', 8], F2: ['F2', 113], Up: ['ArrowUp', 38], Right: ['ArrowRight', 39] };
+const key = async combo => {
+  if (!win) return void x('key', '--clearmodifiers', combo);
+  const parts = combo.split('+'), last = parts.pop(), [k, code] = CODES[last] ?? [parts.includes('shift') ? last.toUpperCase() : last, last.toUpperCase().charCodeAt(0)], modifiers = (parts.includes('alt') ? 1 : 0) | (parts.includes('ctrl') ? 2 : 0) | (parts.includes('shift') ? 8 : 0), text = k === 'Enter' ? '\r' : undefined;
+  await cdp('Input.dispatchKeyEvent', { type: text ? 'keyDown' : 'rawKeyDown', key: k, code: CODES[last] ? k : 'Key' + last.toUpperCase(), windowsVirtualKeyCode: code, modifiers, text }); await cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: k, windowsVirtualKeyCode: code, modifiers });
+};
+const type = async text => { if (!win) return void x('type', '--delay', 18, text); for (const c of text) { await cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: c, text: c }); await cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: c }); } };
+const picture = async name => { if (win) writeFileSync(join(PICTURES, name + '.png'), Buffer.from((await cdp('Page.captureScreenshot', { format: 'png' })).data, 'base64')); else execFileSync('import', ['-window', 'root', join(PICTURES, name + '.png')]); };
+
+// ---- what is on the page
+const names = () => inside(`return app.here.order.filter(o=>!o.gone).map(o=>o.item.name)`), title = () => inside(`return document.getElementById('title').textContent`), says = () => inside(`return document.getElementById('says').textContent`), toast = () => inside(`const t=document.getElementById('toast');return t.classList.contains('on')?t.textContent:''`);
+const calm = async () => { let was; await until('it is still', async () => { const now = await inside(`return JSON.stringify(app.here.order.filter(o=>o.el).map(o=>[o.body.at.x,o.body.at.y,o.body.at.s].map(v=>Math.round(v*10))).concat([...document.querySelectorAll('#hero>*,.layer.old')].map(e=>e.outerHTML.slice(0,400))))`), same = now === was; was = now; if (!same) await wait(70); return same; }); };
+const spot = async name => { await calm(); return until(`${name} is there`, () => inside(`const o=app.here.order.find(o=>o.item.name===${JSON.stringify(name)}&&!o.gone);if(!o?.el)return null;const r=o.el.querySelector('.art').getBoundingClientRect();return[r.left+r.width/2,r.top+r.height*.6]`)); };
+const button = async (where, text) => until(`${text} can be pressed`, () => inside(`const b=[...document.querySelectorAll(${JSON.stringify(where + ' button')})].find(b=>b.textContent===${JSON.stringify(text)});if(!b||!b.offsetParent)return null;const r=b.getBoundingClientRect();return r.width?[r.left+r.width/2,r.top+r.height/2]:null`));
+const enter = async name => { await click(await spot(name), { twice: true }); await until(`inside ${name}`, async () => await title() === name); await calm(); };
+const drag = async (from, to, midway) => { const a = await spot(from), b = Array.isArray(to) ? to : await spot(to); await move(...a); await down(); await move(a[0] + 12, a[1] + 8, 3); await move(...b, 14); await wait(250); if (midway) await midway(); await up(); };
+const has = (...p) => existsSync(join(base, ...p));
+let bad = 0, worn;
+/** What it really takes: memory that is shared with other programs counts by its share. */
+const memory = () => readdirSync('/proc').filter(p => /^\d+$/.test(p)).map(p => { try { const name = readFileSync(`/proc/${p}/comm`, 'utf8').trim(), m = readFileSync(`/proc/${p}/smaps_rollup`, 'utf8'); return /manila|WebKit/i.test(name) && [name, Math.round(m.match(/^Pss:\s+(\d+)/m)[1] / 1024)]; } catch { return null; } }).filter(Boolean).map(([n, m]) => `${n} ${m} MB`).join(', ');
+const check = (name, ok, more = '') => { console.log(ok ? '  ok  ' : ' BAD  ', name, ok ? '' : more); if (!ok) bad++; };
+const step = async (name, go) => { try { await go(); check(name, true); } catch (e) { check(name, false, `${e.message} | on the page: ${JSON.stringify(await names().catch(() => 0))?.slice(0, 300)} toast: ${await toast().catch(() => '')}`); await picture('bad-' + name.replace(/\W+/g, '-')).catch(() => {}); await key('Escape'); await wait(200); } };
+const is = (a, b, what = '') => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${what} ${JSON.stringify(a)?.slice(0, 200)} is not ${JSON.stringify(b)?.slice(0, 200)}`); };
+
+const begun = Date.now(), manila = spawn(app, [], { stdio: 'inherit', env }); let ended = false; manila.on('exit', () => { ended = true; });
+const film = !win && process.env.FILM && spawn('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'x11grab', '-framerate', '30', '-video_size', '1280x800', '-i', process.env.DISPLAY, '-c:v', 'libx264', '-qp', '16', '-preset', 'ultrafast', process.env.FILM], { stdio: ['pipe', 'inherit', 'inherit'] });
+await until('it opens', () => inside('return !!window.app'), 25000); console.log('       open after', Date.now() - begun, 'ms');
+if (!win) { const id = await until('its window', () => x('search', '--onlyvisible', '--name', '^Manila$').split('\n')[0]); x('windowfocus', id); const g = x('getwindowgeometry', '--shell', id); corner = [+g.match(/X=(-?\d+)/)[1], +g.match(/Y=(-?\d+)/)[1]]; }
+await wait(700);
+
+if (!win) console.log('       memory', memory());
+await step('your places', async () => { is(await title(), 'Your stuff'); const n = await names(); for (const w of ['Downloads', 'Documents', 'Pictures']) if (!n.includes(w)) throw new Error(JSON.stringify(n)); await picture('1-places'); });
+await step('into a folder and further', async () => { await enter('Documents'); await enter('Manila test'); const n = await names(); is(n.slice(0, 3), ['Empty', 'Lots', 'Trip']); if (n.includes('.secret')) throw new Error('hidden things show'); is(n.length, 10); });
+await step('pictures show themselves', async () => { await until('small pictures', () => inside(`const i=[...document.querySelectorAll('img.tile')];return i.length===4&&i.every(i=>i.naturalWidth>0)`)); await until('a broken one is a sheet', () => inside(`return app.here.order.find(o=>o.item.name==='broken.png').el.querySelector('.sheet')?.textContent==='png'`)); await picture('2-room'); });
+await step('a new folder named by typing', async () => { await key('ctrl+shift+n'); await until('it asks for a name', () => inside(`return document.activeElement.isContentEditable`)); await type('Beach'); await key('Return'); await until('Beach on the disk', () => has('Beach')); await until('it got an icon', () => inside(`return app.here.order.find(o=>o.item.name==='Beach')?.folder.look.icon`)); });
+await step('drag a picture into it', async () => { await drag('Sea.png', 'Beach', () => picture('3-drag')); await until('it moved', () => has('Beach', 'Sea.png') && !has('Sea.png')); await until('it is gone from here', async () => !(await names()).includes('Sea.png')); });
+await step('undo brings it back', async () => { await click(await button('#toast', 'Undo')); await until('it is back', () => has('Sea.png') && !has('Beach', 'Sea.png')); await spot('Sea.png'); });
+await step('copy two and paste', async () => { await click(await spot('Dawn.png')); await click(await spot('Night.png'), { withCtrl: true }); await key('ctrl+c'); await wait(250); await enter('Beach'); await key('ctrl+v'); await until('copies', () => has('Beach', 'Dawn.png') && has('Beach', 'Night.png')); if (!has('Dawn.png')) throw new Error('the first one is gone'); is(readFileSync(join(base, 'Beach/Dawn.png')).equals(readFileSync(join(base, 'Dawn.png'))), true, 'same inside'); await spot('Night.png'); });
+await step('paste again keeps both', async () => { const n = readdirSync(join(base, 'Beach')).length; await key('ctrl+v'); await until('four of them', () => readdirSync(join(base, 'Beach')).length === n + 2); await picture('4-both'); });
+await step('and undo that', async () => { await key('ctrl+z'); await until('two again', () => is(readdirSync(join(base, 'Beach')).sort(), ['Dawn.png', 'Night.png']) === undefined); });
+await step('back out', async () => { await wait(300); await key('alt+Up'); await until('the test folder', async () => await title() === 'Manila test'); await calm(); });
+await step('cut and paste moves', async () => { await click(await spot('Letter.txt')); await key('ctrl+x'); await wait(250); await enter('Trip'); await key('ctrl+v'); await until('moved', () => has('Trip', 'Letter.txt') && !has('Letter.txt')); await wait(300); await key('alt+Up'); await until('back', async () => await title() === 'Manila test'); });
+await step('rename keeps the ending', async () => { await click(await spot('Field.png')); await key('F2'); await until('editing', () => inside(`return document.activeElement.isContentEditable`)); await type('Meadow'); await key('Return'); await until('renamed', () => has('Meadow.png') && !has('Field.png')); await spot('Meadow.png'); });
+await step('a taken name says no', async () => { await click(await spot('Meadow.png')); await key('F2'); await until('editing', () => inside(`return document.activeElement.isContentEditable`)); await type('Dawn'); await key('Return'); await until('it says why', toast); is([has('Meadow.png'), has('Dawn.png')], [true, true]); await spot('Meadow.png'); });
+await step('throw away and get back', async () => { await click(await spot('Meadow.png')); await key('Delete'); await until('gone', () => !has('Meadow.png')); await wait(400); await key('ctrl+z'); await until('back', () => has('Meadow.png')); await spot('Meadow.png'); });
+await step('make it yours', async () => {
+  await click(await spot('Trip'), { right: true }); await picture('5-menu'); await click(await button('#menu', 'Make it yours')); await until('the big one', () => inside(`return !document.getElementById('look').hidden`)); await wait(600); await type('music'); await wait(300);
+  const w = await inside(`const r=document.getElementById('wave').getBoundingClientRect();return[r.left+r.width*.62,r.bottom-r.height*.12]`); await move(...w, 12); await wait(500); await picture('6-yours'); await down(); await wait(40); await up(); await wait(200); await key('Return');
+  const look = await until('it wears it', () => inside(`const o=app.here.order.find(o=>o.item.name==='Trip');return o.item.look?.icon&&o.item.look?.color&&document.getElementById('look').hidden&&o.folder?.look`)); await calm(); await picture('7-worn'); worn = look;
+});
+await step('it keeps it when another program moves it', async () => { await wait(400); renameSync(join(base, 'Trip'), join(base, 'Journey')); await until('the new name', async () => (await names()).includes('Journey')); const look = await until('its look', () => inside(`return app.here.order.find(o=>o.item.name==='Journey')?.item.look`)); is([look.icon, look.color], [worn.icon, worn.color]); });
+await step('something new shows up by itself', async () => { writeFileSync(join(base, 'Fresh.txt'), 'x'); await spot('Fresh.txt'); rmSync(join(base, 'Fresh.txt')); await until('and leaves', async () => !(await names()).includes('Fresh.txt')); });
+await step('just type to find', async () => { await click([4, 300]); await type('treas'); await until('something deep', async () => (await names()).includes('treasure map.txt')); await picture('8-find'); await key('Escape'); await until('everything again', async () => (await names()).length >= 9); await type('cafe'); await until('without the accent', async () => is(await names(), ['Café à noite.txt']) === undefined); await key('Escape'); await wait(300); });
+await step('an empty one says so', async () => { await enter('Empty'); is((await says()).startsWith('Nothing in here yet.'), true, await says()); await wait(200); await key('BackSpace'); await until('back', async () => await title() === 'Manila test'); await calm(); });
+if (!win) console.log('       memory', memory());
+await step('4,000 things', async () => { const from = Date.now(); await click(await spot('Lots'), { twice: true }); await until('inside', async () => await title() === 'Lots', 8000); const took = Date.now() - from, drawn = await inside(`return document.querySelectorAll('.layer:not(.old) .thing').length`); console.log(`       open after ${took} ms, ${drawn} on the page`); is(await inside(`return app.here.order.slice(0,3).map(o=>o.item.name)`), ['Note 1.txt', 'Note 2.txt', 'Note 3.txt']); if (drawn > 200) throw new Error(drawn + ' on the page'); await calm(); await inside(`document.getElementById('room').scrollTop=1e9`); await until('the last one', () => inside(`return !!app.here.order.at(-1).el`)); await picture('9-lots'); });
+await step('home by the path at the top', async () => { await wait(300); await click(await button('#crumbs', 'Your stuff')); await until('home', async () => await title() === 'Your stuff'); await calm(); await picture('10-home'); });
+await step('nothing crashed', async () => { if (ended) throw new Error('it closed'); if (!win) console.log('       memory', memory()); });
+
+if (film) { film.stdin.write('q'); await new Promise(r => film.on('exit', r)); }
+manila.kill(); page?.close(); rmSync(win ? base : home, { recursive: true, force: true });
+console.log(bad ? `${bad} went wrong` : 'All good'); process.exit(bad ? 1 : 0);
