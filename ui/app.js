@@ -63,7 +63,7 @@ class Thing {
 /** One of the big folders in the drawer. */
 class Band extends Thing {
   band = true;
-  draw(a) { this.parts?.draw(a.y, a.open, this.layer.drop ?? 80, a.q); }
+  draw(a) { if (a.x >= 0) this.flying = false; this.parts?.draw(a.y, a.open, this.layer.drop ?? 80, a.q, this.flying ? a.x : 0, this.flying ? 0 : a.x); }
   show() {
     if (this.el) return;
     const { item, layer } = this, i = layer.things.indexOf(this);
@@ -253,8 +253,10 @@ async function visit(path, { from = null, quiet = false } = {}) {
     if (one.band) {
       // From wherever they went, back into the drawer.
       const low = !lands || one.slot.y > lands.slot.y;
+      // When Manilla opens they shoot in from the left, one after the other, with their paper still flying.
+      if (quiet) { one.flying = true; one.body.put({ ...one.slot, x: -innerWidth * 1.15, open: 1.1 }); one.body.go({ ...one.slot, open: 0 }, { wait: 60 + n++ * 62, stiff: 105, loose: .6 }); continue; }
       one.body.put(one === lands ? { ...one.slot, open: 0 } : { ...one.slot, y: low ? innerHeight + 60 + n * 30 : -innerHeight * .3 - 200, open: 0 });
-      if (one !== lands) one.body.go(one.slot, quiet ? { wait: 40 + n * 46, stiff: 120, loose: .7 } : { wait: 90, stiff: 170, loose: .8 }); n++;
+      if (one !== lands) one.body.go(one.slot, { wait: 90, stiff: 170, loose: .8 }); n++;
     }
     else if (!near(one.slot.y, 100)) one.body.put({ ...one.slot, s: 1, o: 1 });
     else if (quiet) { one.body.put({ ...one.slot, s: .8, o: 0 }); one.body.go({ s: 1, o: 1 }, { wait: 60 + n++ * 22, stiff: 260, loose: .62 }); }

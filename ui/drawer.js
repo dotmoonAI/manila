@@ -23,11 +23,13 @@ export function drawn(name, where, pictures) {
       tab.style.fill = rear.style.background = back(c); face.style.background = front(c); art.style.color = icon.style.fill = ink(c, true);
       icon.innerHTML = inside(which);
     },
-    /** `open` from 0 to 1: the front drops and shows the paper. `deep` is how far. `lift` keeps the name in the middle of what you see of the front. */
-    draw(y, open, deep, lift) {
-      el.style.transform = `translateY(${y}px)`;
+    /** `open` from 0 to 1: the front drops and shows the paper. `deep` is how far. `lift` keeps the name in the middle of what you see of the front.
+        `far` is how far it still has to come from the left. Then it has hit the wall, and only what is on it slides `on`. */
+    draw(y, open, deep, lift, far = 0, on = 0) {
+      el.style.transform = `translate(${far}px,${y}px) rotate(${far / innerWidth * 5}deg)`;
+      tab.style.transform = on ? `translateX(${on * .8}px)` : '';
       const o = clamp(open, -.2, 1.3), down = LIP + o * deep;
-      face.style.transform = `translateY(${down}px)`; art.style.transform = `translateY(${down + lift}px)`;
+      face.style.transform = `translateY(${down}px)`; art.style.transform = `translate(${on}px,${down + lift}px)`;
       sheets.style.visibility = o > .01 ? '' : 'hidden';
       if (o > .01) [...sheets.children].forEach((s, i) => { s.style.transform = `translateY(${mix(44, 11 + (i * 7) % 12, o)}px) rotate(${[-2.4, 1.6, -1.1, 2.6][i] * o}deg)`; });
     },
