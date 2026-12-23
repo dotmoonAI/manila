@@ -4,7 +4,7 @@ import { back, color, Folder, front, HUES, ink } from './folder.js';
 import { deep, stand } from './flood.js';
 import { ICONS, learn } from './icons.js';
 
-const OUT = false, WINDOWS = 'https://github.com/dotmoonAI/manila/releases/latest/download/Manilla.exe';
+const OUT = true, WINDOWS = 'https://github.com/dotmoonAI/manila/releases/latest/download/Manilla.exe';
 const PT = {
   'Manilla. Your files, in color.': 'Manilla. Seus arquivos, com cor.', 'Your files, in color.': 'Seus arquivos, com cor.', 'Download': 'Baixar', 'Terms': 'Termos',
   'Give it a face.': 'Dê uma cara pra ela.', 'Type what it’s for.': 'Escreva para que ela serve.', 'beach|music|travel|games|cat|love': 'praia|música|viagem|jogos|gato|amor',

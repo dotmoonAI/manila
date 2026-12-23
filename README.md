@@ -6,7 +6,7 @@
 
 [Try it on the website](https://dotmoon.vercel.app/manilla) · Made by [DotMoon](https://dotmoon.vercel.app)
 
-Windows. Out very soon. Android is next.
+[Download for Windows](https://github.com/dotmoonAI/manila/releases/latest/download/Manilla.exe). Android is next.
 
 </div>
 
