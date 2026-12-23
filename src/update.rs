@@ -53,13 +53,14 @@ pub async fn bring(new: &Newer, tell: impl Fn(f64)) -> Result<Vec<u8>, String> {
 }
 const BROKEN: &str = "That arrived broken, so I left it. Try again.";
 
-fn aside(exe: &Path) -> PathBuf { exe.with_extension("old") }
+/// Where old ones go. An AI app may still be using one, so there is room for a few.
+fn aside(exe: &Path) -> impl Iterator<Item = PathBuf> + '_ { ["old", "old2", "old3", "old4"].iter().map(|e| exe.with_extension(e)) }
 
 /// Puts the new app where the old one is. A running app can't be overwritten, but it can be renamed.
 pub fn swap(exe: &Path, new: &[u8]) -> Result<(), String> {
     const NO: &str = "I can’t change my own file here. Move me to another folder.";
-    let (fresh, old) = (exe.with_extension("new"), aside(exe));
-    let _ = std::fs::remove_file(&old);
+    let fresh = exe.with_extension("new");
+    let old = aside(exe).find(|old| !old.exists() || std::fs::remove_file(old).is_ok()).ok_or(NO)?;
     std::fs::write(&fresh, new).map_err(|_| NO)?;
     #[cfg(unix)]
     { use std::os::unix::fs::PermissionsExt; let _ = std::fs::set_permissions(&fresh, std::fs::Permissions::from_mode(0o755)); }
@@ -87,8 +88,8 @@ pub fn clean_up() {
     if let (true, Ok(old)) = (updated, std::env::var("MANILLA_AFTER")) {
         for _ in 0..100 { if std::fs::read_to_string(format!("/proc/{old}/stat")).map_or(true, |s| s.contains(") Z ")) { break } std::thread::sleep(Duration::from_millis(50)) }
     }
-    for _ in 0..if updated { 300 } else { 1 } {
-        if !aside(&exe).exists() || std::fs::remove_file(aside(&exe)).is_ok() { return }
+    for _ in 0..if updated { 80 } else { 1 } {
+        if aside(&exe).filter(|old| old.exists() && std::fs::remove_file(old).is_err()).count() == 0 { return }
         if updated { std::thread::sleep(Duration::from_millis(50)) }
     }
 }
@@ -115,7 +116,7 @@ mod tests {
         for new in ["two", "three"] {
             swap(&exe, new.as_bytes()).unwrap();
             assert_eq!(std::fs::read_to_string(&exe).unwrap(), new);
-            assert!(!exe.with_extension("new").exists() && aside(&exe).exists());
+            assert!(!exe.with_extension("new").exists() && exe.with_extension("old").exists());
         }
         assert!(swap(&folder.path().join("nowhere/Manilla.exe"), b"x").is_err());
     }

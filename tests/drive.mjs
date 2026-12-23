@@ -138,6 +138,38 @@ await step('an empty one says so', async () => { await enter('Empty'); is((await
 console.log('       memory', memory());
 await step('4,000 things', async () => { const from = Date.now(); await click(await spot('Lots'), { twice: true }); await until('inside', async () => await title() === 'Lots', 8000); const took = Date.now() - from, drawn = await inside(`return document.querySelectorAll('.layer:not(.old) .thing').length`); console.log(`       open after ${took} ms, ${drawn} on the page`); is(await inside(`return app.here.order.slice(0,3).map(o=>o.item.name)`), ['Note 1.txt', 'Note 2.txt', 'Note 3.txt']); if (drawn > 200) throw new Error(drawn + ' on the page'); await calm(); await inside(`document.getElementById('room').scrollTop=1e9`); await until('the last one', () => inside(`return !!app.here.order.at(-1).el`)); await picture('9-lots'); });
 await step('home by the path at the top', async () => { await wait(300); await click(await button('#crumbs', 'Your stuff')); await until('home', async () => await title() === 'Your stuff'); await calm(); await picture('10-home'); });
+// ---- an AI, through Open Drawer
+let ai, calls = 0, heardAll = ''; const answers = new Map();
+const rpc = (method, params) => new Promise((yes, no) => { const id = ++calls; answers.set(id, yes); ai.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n'); setTimeout(() => no(new Error('no answer to ' + method + ' ' + JSON.stringify(params))), 30000); });
+const use = async (name, args = {}) => { const { result, error } = await rpc('tools/call', { name, arguments: args }); return { text: result?.content[0].text ?? error.message, bad: result?.isError ?? true }; };
+const works = async (name, args) => { const { text, bad } = await use(name, args); if (bad) throw new Error(name + ': ' + text); return text; };
+const word = text => inside(`const b=[...document.querySelectorAll('#fresh button')].find(b=>b.textContent===${JSON.stringify(text)})?.getBoundingClientRect();return b&&[b.x+b.width/2,b.y+b.height/2]`);
+const mark = () => inside("const r=document.querySelector('#mark svg').getBoundingClientRect();return[r.x+r.width/2,r.y+r.height/2]"), said = () => inside("return document.querySelector('#fresh p')?.textContent??''");
+await step('the drawer is closed until you open it', async () => {
+  ai = spawn(exe, ['--mcp'], { env, stdio: ['pipe', 'pipe', 'inherit'] }); ai.stdout.on('data', d => { heardAll += d; for (let i; (i = heardAll.indexOf('\n')) >= 0; heardAll = heardAll.slice(i + 1)) { const m = JSON.parse(heardAll.slice(0, i)); answers.get(m.id)?.(m); } });
+  const hello = await rpc('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '1' } }); is([hello.result.protocolVersion, hello.result.serverInfo.name], ['2025-06-18', 'manilla']);
+  ai.stdin.write('{"jsonrpc":"2.0","method":"notifications/initialized"}\n'); is((await rpc('tools/list')).result.tools.length, 10, 'tools');
+  const no = await use('look'); is([no.bad, no.text.startsWith('Open Drawer is off')], [true, true], no.text);
+  await click(await mark()); await until('the sentence', async () => (await said()).includes('can’t open your folders')); await wait(1100); await picture('15-closed');
+  await click(await word('can’t')); await until('it can', async () => (await said()).includes('Your AI can open') && (await said()).includes('Copy this')); await wait(1100); await picture('16-open');
+  await key('Escape'); await until('it is gone', () => inside("return !document.getElementById('fresh')"));
+});
+await step('it looks, makes, moves and dresses', async () => {
+  is((await works('look')).includes('Downloads  '), true, 'the places'); const at = win ? base : 'Documents/Manilla test';
+  const list = await works('look', { path: at }); is([list.includes('Letter.txt') || list.includes('Night.png'), list.includes('.secret')], [true, false], list);
+  await works('make_folder', { path: base + '/Beach days' }); await until('it is there', () => has('Beach days'));
+  await works('move', { paths: [join(base, 'Night.png'), join(base, 'broken.png')], to: join(base, 'Beach days') }); is([has('Night.png'), has('Beach days', 'Night.png'), has('Beach days', 'broken.png')], [false, true, true]);
+  const worn = await works('dress', { path: join(base, 'Beach days'), icon: 'beach', color: 'sky' }); is(worn.includes('wears umbrella'), true, worn); is(worn.includes(' in sky') || worn.includes(' in blue') || worn.includes(' in teal'), true, worn); await until('the system shows it', () => wears(join(base, 'Beach days')));
+  await until('it tells you', async () => (await toast()).startsWith('Your AI dressed')); await wait(900); await picture('17-watching');
+  is((await works('read', { path: join(base, 'Café à noite.txt') })), 'olá'); is((await works('find', { text: 'treasure' })).includes('treasure map.txt'), true);
+});
+await step('all of it can be undone', async () => { for (let i = 0; i < 3; i++) await works('undo'); is([has('Night.png'), has('broken.png'), has('Beach days')], [true, true, false]); is((await use('undo')).bad, true); });
+await step('it can’t go anywhere else', async () => {
+  const out = win ? 'C:\\Windows' : '/etc'; for (const path of [out, join(base, '.secret'), base + '/../../.config', 'Home/' + (win ? 'AppData' : '.config')]) for (const [name, args] of [['look', { path }], ['read', { path }], ['throw_away', { paths: [path] }], ['move', { paths: [path], to: base }], ['make_folder', { path: path + '/x' }]]) { const { bad, text } = await use(name, args); if (!bad) throw new Error(name + ' worked in ' + path + ': ' + text); }
+  is((await use('throw_away', { paths: [docs] })).bad, true, 'Documents itself'); is(existsSync(docs), true);
+});
+await step('closed again, it stays out', async () => { await inside("await window.__TAURI__.core.invoke('drawer',{on:false})"); is((await use('look')).bad, true); ai.stdin.end(); await until('it goes', () => ai.exitCode === 0); });
+await inside("app.visit('')"); await wait(900);
 // ---- a new version
 const fresh = readFileSync(exe), file = win ? 'Manilla.exe' : 'Manilla';
 let list = {}; const shop = createServer((ask, answer) => {
@@ -145,10 +177,10 @@ let list = {}; const shop = createServer((ask, answer) => {
   answer.writeHead(200, { 'content-length': fresh.length }); let sent = 0; const more = () => { if (sent >= fresh.length) return answer.end(); answer.write(fresh.subarray(sent, sent += Math.ceil(fresh.length / 12))); setTimeout(more, 60); }; more();
 }).listen(UPDATES);
 const sell = (version, sha256 = createHash('sha256').update(fresh).digest('hex')) => { list = { [win ? 'windows' : 'linux']: { version, file, sha256 } }; }, logo = () => inside(`const r=document.querySelector('#mark svg').getBoundingClientRect();return[r.x+r.width/2,r.y+r.height/2]`);
-await step('it is the newest, and says so', async () => { sell('0.0.9'); await click(await logo()); await until('it says so', async () => (await toast()).startsWith('You have the newest.')); });
-await step('a broken one is left alone', async () => { sell('9.9.0', '00'); await click(await logo()); await until('it says so', async () => (await toast()).startsWith('That arrived broken'), 12000); is(readFileSync(exe).length, fresh.length, 'the app itself'); is(await inside(`return document.getElementById('mark').textContent`), 'New Manilla', 'the button'); await picture('11-new'); });
+await step('it is the newest, and says so', async () => { sell('0.0.9'); await click(await logo()); await until('it says so', async () => (await said()).includes('This is 0.1.0, the newest.')); await key('Escape'); await until('it is gone', () => inside("return !document.getElementById('fresh')")); });
+await step('a broken one is left alone', async () => { sell('9.9.0', '00'); await click(await logo()); await until('it knows', () => word('there is a newer one')); await wait(900); await click(await word('there is a newer one')); await until('it says so', async () => (await toast()).startsWith('That arrived broken'), 12000); is(readFileSync(exe).length, fresh.length, 'the app itself'); is(await inside(`return document.getElementById('mark').textContent`), 'New Manilla', 'the button'); await picture('11-new'); });
 await step('the new one comes out of the old one', async () => {
-  sell('9.9.0'); expected = true; await click(await logo());
+  sell('9.9.0'); await click(await logo()); await until('it still opens', () => word('there is a newer one')); await wait(900); expected = true; await click(await word('there is a newer one'));
   await wait(2200); await picture('12-falling');
   await until('the old one closes', () => ended, 15000); page?.close(); page = null;
   await until('the new one is there', () => inside(`return !!document.querySelector('.big')`), 15000); if (!win) await picture('13-arrives');

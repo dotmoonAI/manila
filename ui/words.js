@@ -1,5 +1,8 @@
 // Everything it says, in English and Portuguese.
 const PT = {
+  'This is {v}, the newest.': 'Esta é a {v}, a mais nova.', 'This is {v}, and {new}.': 'Esta é a {v}, e {new}.', 'there is a newer one': 'tem uma mais nova', 'Your AI {can} open your folders.': 'Sua IA {can} abrir suas pastas.', 'Your AI {cannot} open your folders.': 'Sua IA {cannot} abrir suas pastas.', 'can': 'pode', 'can’t': 'não pode',
+  '{copy} and paste it where your AI app keeps its MCP servers.': '{copy} e cole onde seu app de IA guarda os servidores MCP.', '{copied} Now paste it where your AI app keeps its MCP servers.': '{copied} Agora cole onde seu app de IA guarda os servidores MCP.', 'Copy this': 'Copie isto', 'When it can, it tidies up in here while you watch, and you can undo all of it.': 'Quando ela pode, arruma tudo aqui enquanto você olha, e dá para desfazer tudo.',
+  'Your AI made {name}.': 'Sua IA criou {name}.', 'Your AI moved {name}.': 'Sua IA moveu {name}.', 'Your AI moved {n} things.': 'Sua IA moveu {n} coisas.', 'Your AI copied {name}.': 'Sua IA copiou {name}.', 'Your AI copied {n} things.': 'Sua IA copiou {n} coisas.', 'Your AI renamed {name}.': 'Sua IA renomeou {name}.', 'Your AI threw away {name}.': 'Sua IA jogou fora {name}.', 'Your AI threw away {n} things.': 'Sua IA jogou fora {n} coisas.', 'Your AI dressed {name}.': 'Sua IA vestiu {name}.', 'There is nothing to undo.': 'Não há nada para desfazer.',
   'New Manilla': 'Manilla nova', 'You have the newest.': 'Você já tem a mais nova.', 'No internet.': 'Sem internet.', 'Bringing {v}.': 'Trazendo a {v}.', 'This is {v}.': 'Esta é a {v}.', 'That arrived broken, so I left it. Try again.': 'Chegou com defeito, então deixei pra lá. Tente de novo.', 'I can’t change my own file here. Move me to another folder.': 'Não consigo trocar meu arquivo aqui. Me mude para outra pasta.',
   'Your stuff': 'Suas coisas', 'Home': 'Início',
   '{n} things, {sort} first.': '{n} coisas, {sort} primeiro.', 'One thing.': 'Uma coisa.', 'Nothing in here yet.': 'Nada aqui ainda.',
@@ -14,5 +17,5 @@ const PT = {
 };
 let pt = false;
 export const speak = yes => { pt = yes; document.documentElement.lang = yes ? 'pt-BR' : 'en'; };
-export const t = (text, values = {}) => (pt && PT[text] || text).replace(/\{(\w+)\}/g, (_, k) => values[k] ?? '');
+export const t = (text, values = {}) => (pt && PT[text] || text).replace(/\{(\w+)\}/g, (whole, k) => values[k] ?? whole);
 export const count = n => new Intl.NumberFormat(pt ? 'pt-BR' : 'en').format(n);

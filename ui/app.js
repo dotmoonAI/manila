@@ -1,12 +1,13 @@
 // The room: a folder's name in very big letters, and what came out of it.
 import { Body, clamp, mix, pause, still, tween } from './spring.js';
-import { Folder, ink, PLAIN } from './folder.js';
+import { color as tint, Folder, HUES, ink, PLAIN } from './folder.js';
 import { drawn } from './drawer.js';
 import { deep, flood, paint as css, same, stand } from './flood.js';
 import { sheet } from './paper.js';
-import { guess } from './icons.js';
+import { find as fits, guess } from './icons.js';
 import { dress } from './look.js';
 import { arrive, mark, swallow } from './mark.js';
+import { about } from './open.js';
 import { count, speak, t } from './words.js';
 
 const { invoke, convertFileSrc } = window.__TAURI__.core, { listen } = window.__TAURI__.event;
@@ -632,7 +633,7 @@ addEventListener('resize', () => { if (!here) return; stage?.home(); big(); arra
 for (const b of document.querySelectorAll('[data-win]')) b.onclick = () => window.__TAURI__.window.getCurrentWindow()[b.dataset.win === 'toggle_maximize' ? 'toggleMaximize' : b.dataset.win]();
 
 // ---- the newest version
-let newest = null, looked = 0;
+let newest = null, looked = 0, failed = false;
 const logo = $('mark');
 /** Looks for a newer one, at most once an hour unless you ask. */
 async function seek(asked) {
@@ -644,18 +645,53 @@ async function seek(asked) {
 }
 logo.innerHTML = mark; logo.setAttribute('aria-label', 'Manilla');
 logo.onclick = async () => {
-  if (logo.classList.contains('busy')) return;
+  if ($('fresh') || logo.classList.contains('busy')) return;
   logo.classList.add('busy');
   try {
-    await Promise.all([seek(true), pause(500)]);
-    if (!newest) return say(t('You have the newest.'));
-    logo.classList.remove('busy');
+    // The word brings the new one. When that went wrong, you still get to everything else in here.
+    if (!newest || failed) {
+      const on = !!start.settings.drawer, config = on && await invoke('drawer', { on: true });
+      const how = await about(logo, { version: start.version, open: on, config }, {
+        look: () => seek(true).then(() => newest), copy: text => navigator.clipboard.writeText(text).catch(() => { const box = document.createElement('textarea'); box.value = text; document.body.append(box); box.select(); document.execCommand('copy'); box.remove(); }),
+        turn: async open => { const config = await invoke('drawer', { on: open }); start.settings.drawer = open; return config; },
+      });
+      if (how !== 'update') return;
+    }
     let hear; const stop = listen('far', ({ payload }) => hear?.(payload));
     try { await swallow(logo, t('Bringing {v}.', { v: newest }), tell => { hear = tell; return invoke('renew'); }); } finally { (await stop)(); }
     await invoke('reopen');
-  } catch (why) { say(t(String(why))); } finally { logo.classList.remove('busy'); }
+  } catch (why) { failed = true; say(t(String(why))); } finally { logo.classList.remove('busy'); }
 };
-addEventListener('keydown', e => { if ($('fresh')) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+// ---- your AI, tidying up in here
+const TONES = { light: 0, bright: 1, deep: 2 }, NAMES = { red: 25, orange: 50, yellow: 90, lime: 122, green: 145, mint: 165, teal: 190, sky: 225, blue: 255, indigo: 280, purple: 305, pink: 350 };
+const nearest = hue => HUES.slice(1).reduce((a, b) => Math.abs((b - hue + 540) % 360 - 180) < Math.abs((a - hue + 540) % 360 - 180) ? b : a);
+let touched = 0; for (const what of ['pointerdown', 'keydown', 'wheel']) addEventListener(what, () => { touched = performance.now(); }, true);
+/** Not while you are in the middle of something. */
+const watching = () => performance.now() - touched > 5000 && !$('fresh') && $('look').hidden && !query && !press && !document.activeElement?.isContentEditable;
+const HOW = { made: ['Your AI made {name}.'], moved: ['Your AI moved {name}.', 'Your AI moved {n} things.'], copied: ['Your AI copied {name}.', 'Your AI copied {n} things.'], renamed: ['Your AI renamed {name}.'], thrown: ['Your AI threw away {name}.', 'Your AI threw away {n} things.'], dressed: ['Your AI dressed {name}.'] };
+listen('drawer', async ({ payload: p }) => {
+  if (p.do === 'dress' || p.do === 'wear') {
+    const own = { icon: p.look?.icon, color: p.look?.color }, item = { path: p.path, name: p.name, dir: true };
+    if (p.do === 'dress') {
+      if (p.icon) { const icon = fits(p.icon)[0]; if (icon) own.icon = icon; else own.icon = undefined; }
+      if (p.color) own.color = p.color === 'none' ? undefined : p.color === 'white' ? tint(null, 0) : tint(nearest(NAMES[p.color]), TONES[p.tone] ?? 1);
+      own.icon ??= guess(p.name);
+    }
+    item.look = { icon: own.icon === guess(p.name) ? undefined : own.icon, color: own.color ?? undefined };
+    await wear(item, own);
+    invoke('drawn', { id: p.id, value: own });
+    // The one you see changes in front of you.
+    const one = here?.things.find(o => o.item.path === p.path);
+    if (one?.folder) { one.item.look = item.look; one.folder.wear(own); one.body.at.pop = .2; one.body.v.s = -2; one.body.go({ pop: 1, s: 1 }, { stiff: 420, loose: .42 }); } else if (one) refresh();
+    return;
+  }
+  if (p.do === 'undone') return refresh();
+  const [text, many] = HOW[p.do] ?? []; if (!text) return;
+  told(t(p.n > 1 && many || text, { name: p.name, n: count(p.n) }), () => invoke('drawer_undo'));
+  if (p.at && here && p.at !== here.path && watching() && !busy) visit(p.at); else refresh();
+});
+
+addEventListener('keydown', e => { if ($('fresh') && !$('fresh').classList.contains('about')) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
 addEventListener('focus', () => seek());
 
 await document.fonts.load('600 40px Hanken');

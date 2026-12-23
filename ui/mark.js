@@ -1,7 +1,7 @@
 // The logo: a folder that is an M. New versions fall into it, and come out of it.
 import { clamp, each, mix, pause, soft, tween } from './spring.js';
 import { color, Folder, front, HUES } from './folder.js';
-import { deep, paint } from './flood.js';
+import { deep, stand } from './flood.js';
 
 const M = 'M14 31A11 11 0 0 1 25 20L28.48 20A6.5 6.5 0 0 1 34.3 23.59L46.24 47.49A4.2 4.2 0 0 0 53.76 47.49L62.7 29.59A6.5 6.5 0 0 1 68.52 26L75 26A11 11 0 0 1 86 37L86 69A11 11 0 0 1 75 80L25 80A11 11 0 0 1 14 69Z';
 export const mark = `<svg viewBox="12 18 76 64" aria-hidden="true"><path d="${M}"/></svg>`;
@@ -9,14 +9,14 @@ export const mark = `<svg viewBox="12 18 76 64" aria-hidden="true"><path d="${M}
 const ALL = HUES.length - 1, hue = k => color((HUES[1] + 360 * (ALL - 1) / ALL * clamp(k)) % 360, 1), LAST = hue(1);
 const SHORTEST = 2600, FALL = 620;
 
-function stage() {
+export function stage() {
   const el = document.createElement('div'); el.id = 'fresh';
   el.innerHTML = `<div class="rain"></div><svg class="big" viewBox="0 0 100 100"><path d="${M}"/></svg><p></p>`;
   document.body.append(el);
   const big = el.querySelector('.big'), path = big.firstChild, says = el.querySelector('p');
   return {
-    el, rain: el.firstChild, says,
-    tint(c) { path.style.fill = front(c); el.style.setProperty('--behind', paint(deep(c))); },
+    el, rain: el.firstChild, says, path,
+    tint(c) { path.style.fill = front(c); stand(el, deep(c), '--behind'); },
     /** The middle of the solid part of the M, how many pixels one of its units is, and how much it is squashed. */
     put(x, y, s, squash = 0) { big.style.transform = `translate(${x - 50 * s * (1 + squash)}px, ${y - 66 * s * (1 - squash) - 14 * s * squash}px) scale(${s * (1 + squash) / 10}, ${s * (1 - squash) / 10})`; },
     size: () => Math.min(innerWidth * .0044, innerHeight * .0056),
@@ -24,7 +24,7 @@ function stage() {
     whole: () => Math.max(innerWidth / 60, innerHeight / 23),
   };
 }
-const spotOf = button => { const r = button.querySelector('svg').getBoundingClientRect(), s = r.width / 76; return [r.left + 38 * s, r.top + 48 * s, s]; };
+export const spotOf = button => { const r = button.querySelector('svg').getBoundingClientRect(), s = r.width / 76; return [r.left + 38 * s, r.top + 48 * s, s]; };
 
 /** `bring(tell)` gets the new version and tells how far it is. Ends with the window full of color, or gives back what went wrong. */
 export async function swallow(button, words, bring) {
