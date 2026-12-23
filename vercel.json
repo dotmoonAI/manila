@@ -6,6 +6,41 @@
   "outputDirectory": "site",
   "cleanUrls": true,
   "ignoreCommand": "git diff --quiet HEAD^ HEAD -- site ui tools/site.mjs vercel.json",
-  "redirects": [{ "source": "/", "destination": "https://dotmoon.vercel.app/manilla", "permanent": false }],
-  "rewrites": [{ "source": "/manilla", "destination": "/" }, { "source": "/manilla/:path*", "destination": "/:path*" }]
+  "redirects": [
+    {
+      "source": "/",
+      "destination": "https://dotmoon.vercel.app/manilla",
+      "permanent": false
+    }
+  ],
+  "rewrites": [
+    {
+      "source": "/manilla",
+      "destination": "/"
+    },
+    {
+      "source": "/manilla/:path*",
+      "destination": "/:path*"
+    }
+  ],
+  "headers": [
+    {
+      "source": "/(.*)\\.(mp4|webp|jpg|woff2|svg)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=86400, stale-while-revalidate=604800"
+        }
+      ]
+    },
+    {
+      "source": "/manilla/(.*)\\.(mp4|webp|jpg|woff2|svg)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=86400, stale-while-revalidate=604800"
+        }
+      ]
+    }
+  ]
 }
